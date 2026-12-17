@@ -1,0 +1,11 @@
+.venv/
+build/
+datos/
+__pycache__/
+*.egg-info/
+.pytest_cache/
+cliente/node_modules/
+cliente/dist/
+ejemplo/
+resultados/
+visor/visor

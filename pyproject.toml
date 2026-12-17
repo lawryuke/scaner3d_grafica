@@ -1,0 +1,33 @@
+[build-system]
+requires = ["scikit-build-core>=0.10", "pybind11>=2.13"]
+build-backend = "scikit_build_core.build"
+
+[project]
+name = "nube"
+version = "0.1.0"
+description = "Nube de puntos densa y malla a partir de un video: Python + núcleo C++/CUDA."
+readme = "README.md"
+requires-python = ">=3.11,<3.13"
+dependencies = [
+  "numpy>=1.26,<3",
+  "opencv-python-headless>=4.10,<5",
+  "pycolmap==3.13.0",
+  "scipy>=1.11,<2",
+  "flask>=3.1,<4",
+  "waitress>=3,<4",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[project.scripts]
+nube-procesar = "nube.pipeline:main"
+nube-servidor = "nube.servidor.__main__:main"
+
+[tool.scikit-build]
+minimum-version = "0.10"
+build-dir = "build/{wheel_tag}"
+wheel.packages = ["src/nube"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
