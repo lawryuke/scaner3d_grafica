@@ -54,7 +54,10 @@ def preparar(rutas: RutasTrabajo, config: Config) -> None:
         emitir("calibrating")
         shutil.rmtree(rutas.colmap, ignore_errors=True)
         nombres = [f["name"] for f in leer_json(rutas.manifiesto)["frames"]]
-        guardar_json(rutas.calibracion, calibrar(rutas, nombres))
+        resumen = calibrar(rutas, nombres)
+        if not resumen["complete"]:
+            resumen = _calibrar_con_mas_vistas(rutas, config, resumen)
+        guardar_json(rutas.calibracion, resumen)
 
     emitir("segmenting")
     if not rutas.vistas.exists():
@@ -65,6 +68,38 @@ def preparar(rutas: RutasTrabajo, config: Config) -> None:
     except ValueError:
         pass  # una máscara vacía se puede corregir en la revisión
     emitir("review")
+
+
+def _calibrar_con_mas_vistas(rutas: RutasTrabajo, config: Config, resumen: dict) -> dict:
+    """Repite extracción y calibración con más fotogramas por segundo.
+
+    Se hace en una carpeta aparte y solo se adopta si registra más vistas; si no,
+    se queda el modelo parcial que ya había.
+    """
+    manifiesto = leer_json(rutas.manifiesto)
+    prueba = RutasTrabajo(rutas.raiz / "reintento")
+    shutil.rmtree(prueba.raiz, ignore_errors=True)
+    prueba.raiz.mkdir()
+    try:
+        factor = config.video.factor_reintento * manifiesto.get("fps", config.video.fps) / config.video.fps
+        nuevo = extraer_fotogramas(rutas.video, prueba.fotogramas, config.video, factor)
+        if len(nuevo["frames"]) <= len(manifiesto["frames"]):
+            return resumen  # el video no da más vistas distintas
+        emitir("calibrating", detail=f"{resumen['registered']} de {resumen['selected']} vistas; se prueba con más")
+        try:
+            otro = calibrar(prueba, [f["name"] for f in nuevo["frames"]])
+        except ErrorCaptura:
+            return resumen
+        if otro["registered"] <= resumen["registered"]:
+            return resumen
+        for viejo, actual in ((rutas.fotogramas, prueba.fotogramas), (rutas.colmap, prueba.colmap)):
+            shutil.rmtree(viejo, ignore_errors=True)
+            actual.rename(viejo)
+        nuevo["sha256"] = manifiesto["sha256"]
+        guardar_json(rutas.manifiesto, nuevo)
+        return otro
+    finally:
+        shutil.rmtree(prueba.raiz, ignore_errors=True)
 
 
 def reconstruir(rutas: RutasTrabajo, config: Config, intento: int) -> None:

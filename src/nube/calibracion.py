@@ -22,8 +22,8 @@ def _vistas_registradas(modelo: pycolmap.Reconstruction) -> set[str]:
     return {im.name for im in modelo.images.values() if im.has_pose}
 
 
-def _cubre_el_recorrido(registradas: set[str], nombres: list[str]) -> bool:
-    """Exige vistas registradas en cada cuarto del video, no solo en un tramo."""
+def cubre_el_recorrido(registradas: set[str], nombres: list[str]) -> bool:
+    """Indica si hay vistas registradas en cada cuarto del video, no solo en un tramo."""
     tramos = np.array_split(nombres, 4)
     return len(registradas) >= max(8, 0.65 * len(nombres)) and all(
         registradas.intersection(t) for t in tramos
@@ -31,7 +31,12 @@ def _cubre_el_recorrido(registradas: set[str], nombres: list[str]) -> bool:
 
 
 def calibrar(rutas: RutasTrabajo, nombres: list[str]) -> dict:
-    """Estima las poses y rectifica las imágenes. Devuelve un resumen."""
+    """Estima las poses y rectifica las imágenes. Devuelve un resumen.
+
+    No exige que se registre todo el recorrido: si COLMAP no cierra la vuelta se
+    usa el modelo con más vistas y se reconstruye la parte que cubre
+    (``"complete": false`` en el resumen). Solo falla si no hay modelo útil.
+    """
     rutas.colmap.mkdir(exist_ok=True)
     base = str(rutas.colmap / "features.db")
     imagenes = str(rutas.fotogramas)
@@ -49,20 +54,31 @@ def calibrar(rutas: RutasTrabajo, nombres: list[str]) -> dict:
 
     opciones = pycolmap.IncrementalPipelineOptions()
     opciones.num_threads = _HILOS
-    opciones.min_model_size = 6
-    for metodo in ("sequential", "exhaustive"):
-        if metodo == "exhaustive":
+    opciones.min_model_size = 3
+    # Umbrales algo más permisivos que los de COLMAP: superficies con poca
+    # textura (una mesa lisa) dan pocos puntos por vista.
+    opciones.min_num_matches = 10
+    opciones.mapper.abs_pose_min_num_inliers = 15
+    opciones.mapper.abs_pose_min_inlier_ratio = 0.15
+    opciones.mapper.init_min_num_inliers = 50
+    opciones.mapper.max_reg_trials = 5
+    modelo, metodo = None, ""
+    for intento in ("sequential", "exhaustive"):
+        if intento == "exhaustive":
             # Si el emparejado secuencial no cerró la vuelta, se prueba con todos los pares.
             pycolmap.match_exhaustive(base, **emparejado)
-        modelos = pycolmap.incremental_mapping(base, imagenes, str(dispersa), options=opciones)
-        if not modelos:
-            continue
-        modelo = max(modelos.values(), key=lambda m: m.num_reg_images())
-        registradas = _vistas_registradas(modelo)
-        if _cubre_el_recorrido(registradas, nombres):
+        carpeta = dispersa / intento
+        carpeta.mkdir(exist_ok=True)
+        modelos = pycolmap.incremental_mapping(base, imagenes, str(carpeta), options=opciones)
+        if modelos:
+            mayor = max(modelos.values(), key=lambda m: m.num_reg_images())
+            if modelo is None or mayor.num_reg_images() > modelo.num_reg_images():
+                modelo, metodo = mayor, intento
+        if modelo is not None and cubre_el_recorrido(_vistas_registradas(modelo), nombres):
             break
-    else:
-        raise ErrorCaptura("Las cámaras no cubren el recorrido. Repite la toma con más solapamiento.")
+    if modelo is None or modelo.num_reg_images() < 3:
+        raise ErrorCaptura("COLMAP no pudo ubicar las cámaras. Graba con más luz y textura alrededor del objeto.")
+    registradas = _vistas_registradas(modelo)
 
     elegido = rutas.colmap / "registrado"
     elegido.mkdir(exist_ok=True)
@@ -76,6 +92,7 @@ def calibrar(rutas: RutasTrabajo, nombres: list[str]) -> dict:
         "registered": len(registradas),
         "selected": len(nombres),
         "matching": metodo,
+        "complete": cubre_el_recorrido(registradas, nombres),
         "reprojection_px": modelo.compute_mean_reprojection_error(),
     }
 

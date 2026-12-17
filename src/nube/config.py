@@ -19,6 +19,7 @@ class ConfigVideo:
     nitidez_min: float = 8.0       # varianza mínima del laplaciano
     diferencia_min: float = 1.2    # diferencia media mínima con la vista anterior
     vistas_min: int = 8            # vistas necesarias para continuar
+    factor_reintento: float = 3.0  # si COLMAP no cierra la vuelta, se extrae con N veces más fps
 
 
 @dataclass(frozen=True)

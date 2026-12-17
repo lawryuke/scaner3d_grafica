@@ -19,6 +19,7 @@ import hashlib
 import json
 import struct
 import subprocess
+from dataclasses import replace
 from pathlib import Path
 
 import cv2
@@ -144,10 +145,14 @@ def huella(video: Path) -> str:
         return hashlib.file_digest(flujo, "sha256").hexdigest()
 
 
-def extraer_fotogramas(video: Path, destino: Path, cfg: ConfigVideo) -> dict:
-    """Ejecuta la etapa completa y devuelve el manifiesto de vistas."""
+def extraer_fotogramas(video: Path, destino: Path, cfg: ConfigVideo, factor: float = 1.0) -> dict:
+    """Ejecuta la etapa completa y devuelve el manifiesto de vistas.
+
+    ``factor`` multiplica la frecuencia de muestreo (más vistas, más solapamiento),
+    siempre sin pasar de ``candidatos_max`` fotogramas.
+    """
     info = inspeccionar(video)
-    fps = frecuencia(info["duracion"], cfg)
+    fps = frecuencia(info["duracion"], replace(cfg, fps=cfg.fps * factor))
     candidatos = decodificar(video, destino, cfg, fps)
     if not candidatos:
         raise ErrorCaptura("No se pudo decodificar ningún fotograma del video.")
@@ -159,6 +164,7 @@ def extraer_fotogramas(video: Path, destino: Path, cfg: ConfigVideo) -> dict:
         "sha256": huella(video),
         "width": info["ancho"],
         "height": info["alto"],
+        "fps": fps,
         "duration_seconds": info["duracion"] or len(candidatos) / fps,
         "frames": vistas,
     }
