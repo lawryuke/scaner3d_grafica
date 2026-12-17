@@ -286,6 +286,44 @@ function App() {
     else localStorage.removeItem("capture.active");
     refreshHistory();
   }
+  // Sube un fragmento y devuelve el nuevo desplazamiento. Ante un corte de red
+  // reintenta con espera creciente; si el servidor responde 409 (el fragmento sí
+  // llegó, o el desplazamiento no coincide) continúa desde el que tiene el servidor.
+  async function sendChunk(jobId, pos, end) {
+    let body;
+    try {
+      // Se lee antes de enviar: así un fallo al leer el archivo no se confunde con uno de red.
+      body = await file.slice(pos, end).arrayBuffer();
+    } catch (e) {
+      throw Error(
+        "El dispositivo no pudo leer el video en " + fmt(pos) + " (" + e.message +
+          "). Copia el video a la memoria del teléfono y vuelve a seleccionarlo.",
+      );
+    }
+    for (let attempt = 1; ; attempt++) {
+      try {
+        const part = await api("/jobs/" + jobId + "/video", {
+          method: "PATCH",
+          headers: { "Upload-Offset": String(pos) },
+          body,
+        });
+        return part.offset;
+      } catch (e) {
+        if (e.status === 409) {
+          const now = await api("/jobs/" + jobId);
+          if (now.stage !== "uploading") throw e;
+          return now.offset;
+        }
+        if (e.status || attempt >= 6)
+          throw Error(
+            "La subida se cortó en " + fmt(pos) + " de " + fmt(file.size) + " (" + e.message +
+              "). Revisa la conexión y pulsa «Procesar video» para continuar desde ahí.",
+          );
+        setErr("Conexión interrumpida en " + fmt(pos) + "; reintento " + attempt + " de 5…");
+        await new Promise((r) => setTimeout(r, 2000 * attempt));
+      }
+    }
+  }
   async function send() {
     setWorking(true);
     setErr("");
@@ -325,15 +363,10 @@ function App() {
       }
       let pos = j.offset;
       while (pos < file.size) {
-        const end = Math.min(pos + 4194304, file.size);
-        const part = await api("/jobs/" + j.id + "/video", {
-          method: "PATCH",
-          headers: { "Upload-Offset": String(pos) },
-          body: file.slice(pos, end),
-        });
-        pos = part.offset;
+        pos = await sendChunk(j.id, pos, Math.min(pos + 4194304, file.size));
         setJob({ ...j, offset: pos });
       }
+      setErr("");
       setJob(await api("/jobs/" + j.id + "/submit", { method: "POST" }));
       await uploadCache(j.id, "remove").catch(() => {});
       setFile(null);
