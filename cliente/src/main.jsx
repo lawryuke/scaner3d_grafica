@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { uploadCache } from "./uploadCache";
 import Review from "./Review";
+import { Frames, Log, PREPARE_STAGES, Steps, previewLabel } from "./Processing";
 import "./style.css";
 
 // Aplicación principal: grabar o importar un video, subirlo por fragmentos,
@@ -568,22 +569,24 @@ function App() {
                   onContinue={() => action("/continue")}
                 />
               )}
-              {!["review", "done", "failed", "recapture"].includes(stage) && (
-                <div className="status" role="status">
-                  <span className="pulse" />
-                  {titles[stage]}{" "}
-                  {["reconstructing", "meshing"].includes(stage) &&
-                  job.progress != null
-                    ? " · " + job.progress + " %"
-                    : ""}
-                </div>
+              <Steps job={job} />
+              {(PREPARE_STAGES.includes(stage) ||
+                (job.mode === "preparar" &&
+                  ["queued", "starting", "failed", "recapture"].includes(stage))) && (
+                <Frames job={job} api={api} />
               )}
-              {job.preview && (
-                <Viewer
-                  key={id}
-                  url={artifact(stage === "done" ? shown : job.preview)}
-                />
+              {job.preview && stage !== "review" && (
+                <>
+                  {stage !== "done" && previewLabel(job) && (
+                    <p className="previewlabel">{previewLabel(job)}</p>
+                  )}
+                  <Viewer
+                    key={id}
+                    url={artifact(stage === "done" ? shown : job.preview)}
+                  />
+                </>
               )}
+              <Log job={job} />
               {stage === "done" && (
                 <>
                   <div className="tools">

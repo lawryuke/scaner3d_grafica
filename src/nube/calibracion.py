@@ -8,6 +8,8 @@ denso pueda usar el modelo estenopeico simple.
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 import numpy as np
 import pycolmap
 
@@ -30,7 +32,7 @@ def cubre_el_recorrido(registradas: set[str], nombres: list[str]) -> bool:
     )
 
 
-def calibrar(rutas: RutasTrabajo, nombres: list[str]) -> dict:
+def calibrar(rutas: RutasTrabajo, nombres: list[str], avisar: Callable[[str], None] = lambda _: None) -> dict:
     """Estima las poses y rectifica las imágenes. Devuelve un resumen.
 
     No exige que se registre todo el recorrido: si COLMAP no cierra la vuelta se
@@ -43,6 +45,7 @@ def calibrar(rutas: RutasTrabajo, nombres: list[str]) -> dict:
     dispersa = rutas.colmap / "sparse"
     dispersa.mkdir(exist_ok=True)
 
+    avisar(f"Detectando puntos SIFT en {len(nombres)} vistas")
     pycolmap.extract_features(
         base, imagenes,
         camera_mode=pycolmap.CameraMode.SINGLE,  # un solo teléfono => una cámara
@@ -50,6 +53,7 @@ def calibrar(rutas: RutasTrabajo, nombres: list[str]) -> dict:
         extraction_options={"num_threads": _HILOS, "max_image_size": 1280},
     )
     emparejado = {"matching_options": {"num_threads": _HILOS}, "device": pycolmap.Device.cpu}
+    avisar("Emparejando vistas consecutivas")
     pycolmap.match_sequential(base, **emparejado)  # vistas consecutivas del video
 
     opciones = pycolmap.IncrementalPipelineOptions()
@@ -66,7 +70,9 @@ def calibrar(rutas: RutasTrabajo, nombres: list[str]) -> dict:
     for intento in ("sequential", "exhaustive"):
         if intento == "exhaustive":
             # Si el emparejado secuencial no cerró la vuelta, se prueba con todos los pares.
+            avisar("La vuelta no cerró: emparejando todos los pares de vistas")
             pycolmap.match_exhaustive(base, **emparejado)
+        avisar("Estimando la pose de cada cámara")
         carpeta = dispersa / intento
         carpeta.mkdir(exist_ok=True)
         modelos = pycolmap.incremental_mapping(base, imagenes, str(carpeta), options=opciones)
@@ -83,6 +89,7 @@ def calibrar(rutas: RutasTrabajo, nombres: list[str]) -> dict:
     elegido = rutas.colmap / "registrado"
     elegido.mkdir(exist_ok=True)
     modelo.write(str(elegido))
+    avisar(f"{len(registradas)} de {len(nombres)} cámaras ubicadas; rectificando imágenes")
     rutas.rectificado.mkdir(exist_ok=True)
     pycolmap.undistort_images(
         str(rutas.rectificado), str(elegido), imagenes,

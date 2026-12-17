@@ -122,3 +122,58 @@ def test_eventos_sse(entorno):
     almacen.actualizar(id, stage="done", attempt=1)
     cuerpo = cliente.get(f"/jobs/{id}/events").get_data(as_text=True)
     assert cuerpo.startswith("id: ") and '"stage": "done"' in cuerpo
+
+
+def test_vistas_extraidas_con_camara_y_silueta(entorno):
+    almacen, cliente = entorno
+    id = crear_trabajo(cliente)
+    rutas = almacen.rutas(id)
+    rutas.fotogramas.mkdir()
+    for nombre in ("000001.png", "000003.png"):
+        cv2.imwrite(str(rutas.fotogramas / nombre), np.full((40, 60, 3), 200, np.uint8))
+    guardar_json(rutas.manifiesto, {"frames": [{"name": "000001.png", "seconds": 0.0},
+                                               {"name": "000003.png", "seconds": 0.5}]})
+    lista = cliente.get(f"/jobs/{id}/frames").get_json()
+    assert [f["registered"] for f in lista] == [None, None]  # aún sin calibrar
+
+    # Tras calibrar solo la primera tiene imagen rectificada y silueta.
+    rutas.imagenes.mkdir(parents=True)
+    rutas.mascaras.mkdir()
+    cv2.imwrite(str(rutas.imagenes / "000001.png"), np.full((40, 60, 3), 200, np.uint8))
+    mascara = np.zeros((40, 60), np.uint8)
+    mascara[10:30, 20:40] = 255
+    cv2.imwrite(str(rutas.mascaras / "000001.png"), mascara)
+    guardar_json(rutas.calibracion, {"registered": 1, "selected": 2, "reprojection_px": 0.5})
+    lista = cliente.get(f"/jobs/{id}/frames").get_json()
+    assert [(f["registered"], f["mask"]) for f in lista] == [(True, True), (False, False)]
+
+    r = cliente.get(f"/jobs/{id}/frames/000001.png")
+    assert r.status_code == 200 and r.mimetype == "image/jpeg"
+    miniatura = cv2.imdecode(np.frombuffer(r.data, np.uint8), cv2.IMREAD_COLOR)
+    alto, ancho = miniatura.shape[:2]
+    assert miniatura[alto // 2, ancho // 2].mean() > miniatura[2, 2].mean() + 80  # fondo oscurecido
+    assert cliente.get(f"/jobs/{id}/frames/..%2Festado.json").status_code == 404
+
+
+def test_cola_publica_registro_y_etapa_del_fallo(entorno, monkeypatch):
+    import subprocess
+    import sys
+
+    almacen, _ = entorno
+    id = almacen.crear("a" * 64, 1, "b" * 64)
+    almacen.actualizar(id, stage="starting", mode="nube", attempt=1)
+    guion = (
+        "import json\n"
+        "print('NUBE ' + json.dumps({'stage': 'reconstructing', 'progress': 10, 'detail': 'Mapa 1 de 9'}))\n"
+        "print('linea de COLMAP')\n"
+        "print('NUBE ' + json.dumps({'stage': 'meshing'}))\n"
+        "raise SystemExit('fallo simulado')\n"
+    )
+    popen = subprocess.Popen
+    monkeypatch.setattr(subprocess, "Popen",
+                        lambda _args, **kw: popen([sys.executable, "-u", "-c", guion], **kw))
+    Cola(almacen)._ejecutar(id, "nube")
+    estado = almacen.leer(id)
+    assert estado["stage"] == "failed" and estado["failedStage"] == "meshing"
+    assert estado["detail"] is None and estado["progress"] is None  # no arrastra los de la etapa anterior
+    assert estado["log"] == ["▸ Mapa 1 de 9", "linea de COLMAP", "fallo simulado"]

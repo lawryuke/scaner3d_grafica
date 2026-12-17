@@ -98,6 +98,7 @@ class Almacen:
         if rutas.calibracion.is_file():
             estado["calibration"] = json.loads(rutas.calibracion.read_text())
         estado["id"] = id
+        estado["now"] = time.time()  # el cliente corrige con esto la diferencia de relojes
         estado["offset"] = rutas.video.stat().st_size if rutas.video.exists() else 0
         return estado
 

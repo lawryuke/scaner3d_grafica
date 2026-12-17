@@ -51,8 +51,8 @@ esperar() {  # espera hasta que la etapa sea una de las indicadas y la devuelve
   while true; do
     estado=$(peticion "$api/jobs/$trabajo")
     etapa=$(jq -r .stage <<<"$estado")
-    linea=$(jq -r '.stage + (if .progress != null and (.stage == "reconstructing" or .stage == "meshing")
-                             then " " + (.progress|tostring) + " %" else "" end)' <<<"$estado")
+    linea=$(jq -r '.stage + (if .progress != null then " " + (.progress|tostring) + " %" else "" end)
+                          + (if .detail then " · " + .detail else "" end)' <<<"$estado")
     [[ "$linea" != "$anterior" ]] && echo "  $linea" >&2 && anterior=$linea
     for objetivo in "$@"; do
       [[ "$etapa" == "$objetivo" ]] && { echo "$estado"; return; }

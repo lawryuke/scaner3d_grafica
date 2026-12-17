@@ -27,7 +27,8 @@ from nube.config import ConfigDensa
 from nube.geometria import Camara, elegir_vecinas, homografias, rango_profundidad
 from nube.mascaras import leer_mascara
 
-Progreso = Callable[[int, int], None]
+# Recibe (vistas hechas, total, mapas calculados hasta ahora) para mostrar el avance.
+Progreso = Callable[[int, int, np.ndarray], None]
 
 
 @dataclass
@@ -91,7 +92,7 @@ def mapas_profundidad(vistas: list[Vista], centro: np.ndarray, radio: float,
             prof[(conf < cfg.confianza_min) | ~vista.mascara] = 0.0
             profs[i] = prof
         if progreso:
-            progreso(i + 1, len(vistas))
+            progreso(i + 1, len(vistas), profs)
     return profs
 
 

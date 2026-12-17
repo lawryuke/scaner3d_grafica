@@ -9,6 +9,8 @@ Resumen de rutas (detalle en docs/API.md):
     POST   /jobs/<id>/submit             encolar la preparación
     GET    /jobs, /jobs/<id>             historial y estado
     GET    /jobs/<id>/events             avance en tiempo real (SSE)
+    GET    /jobs/<id>/frames             vistas extraídas del video (en cualquier etapa)
+    GET    /jobs/<id>/frames/<n>         miniatura JPEG de una vista (con su silueta)
     GET    /jobs/<id>/views              vistas en revisión
     GET|PUT /jobs/<id>/views/<n>/<tipo>  imagen o máscara de una vista
     GET|PUT /jobs/<id>/box               caja de reconstrucción
@@ -179,6 +181,33 @@ def crear_app(almacen: Almacen, cola: Cola) -> Flask:
         respuesta.call_on_close(conexiones_sse.release)
         return respuesta
 
+    # ----- vistas extraídas (avance de la captura) ---------------------------------
+    @app.get("/jobs/<id>/frames")
+    def fotogramas(id):
+        """Vistas elegidas del video; tras calibrar dice cuáles tienen cámara y silueta."""
+        rutas = propio(id)
+        manifiesto = leer_json(rutas.manifiesto, {}) or {}
+        calibrado = rutas.calibracion.is_file()
+        return jsonify([
+            {
+                "name": f["name"],
+                "seconds": round(f.get("seconds", 0), 2),
+                "registered": (rutas.imagenes / f["name"]).is_file() if calibrado else None,
+                "mask": (rutas.mascaras / f["name"]).is_file(),
+            }
+            for f in manifiesto.get("frames", [])
+        ])
+
+    @app.get("/jobs/<id>/frames/<nombre>")
+    def miniatura(id, nombre):
+        rutas = propio(id)
+        if not NOMBRE_VISTA.fullmatch(nombre):
+            abort(404)
+        jpeg = _miniatura(rutas, nombre)
+        if jpeg is None:
+            abort(404)
+        return Response(jpeg, mimetype="image/jpeg", headers={"Cache-Control": "private, max-age=3600"})
+
     # ----- revisión de máscaras y caja ----------------------------------------------
     @app.get("/jobs/<id>/views")
     def vistas(id):
@@ -284,6 +313,25 @@ def crear_app(almacen: Almacen, cola: Cola) -> Flask:
         return "", 204
 
     return app
+
+
+def _miniatura(rutas, nombre: str, alto: int = 150) -> bytes | None:
+    """JPEG pequeño de una vista. Si ya tiene silueta, el fondo se oscurece."""
+    mascara_ruta, rectificada = rutas.mascaras / nombre, rutas.imagenes / nombre
+    con_mascara = mascara_ruta.is_file() and rectificada.is_file()
+    # La máscara está en la geometría rectificada: se usa esa imagen para que coincidan.
+    imagen = cv2.imread(str(rectificada if con_mascara else rutas.fotogramas / nombre))
+    if imagen is None:
+        return None
+    ancho = max(1, round(imagen.shape[1] * alto / imagen.shape[0]))
+    imagen = cv2.resize(imagen, (ancho, alto), interpolation=cv2.INTER_AREA)
+    if con_mascara:
+        mascara = cv2.imread(str(mascara_ruta), cv2.IMREAD_GRAYSCALE)
+        if mascara is not None:
+            fondo = cv2.resize(mascara, (ancho, alto), interpolation=cv2.INTER_NEAREST) < 128
+            imagen[fondo] = (imagen[fondo] * 0.25 + np.array([40, 30, 20]) * 0.75).astype(np.uint8)
+    ok, datos = cv2.imencode(".jpg", imagen, [cv2.IMWRITE_JPEG_QUALITY, 80])
+    return datos.tobytes() if ok else None
 
 
 def _caja_valida(datos: dict) -> bool:

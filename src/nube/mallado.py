@@ -12,6 +12,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 
 import numpy as np
@@ -33,7 +34,7 @@ class Malla:
 
 
 def malla_desde_mapas(vistas: list[Vista], profs: np.ndarray, centro: np.ndarray, radio: float,
-                      cfg: ConfigMalla, motor) -> Malla:
+                      cfg: ConfigMalla, motor, avisar: Callable[[str], None] = lambda _: None) -> Malla:
     """Fusiona los mapas de profundidad ``profs`` (V, H, W; 0 = sin dato) en una malla."""
     n = cfg.resolucion
     tam = 2.0 * radio / (n - 1)
@@ -43,9 +44,12 @@ def malla_desde_mapas(vistas: list[Vista], profs: np.ndarray, centro: np.ndarray
     t = np.stack([v.camara.t for v in vistas]).astype(np.float32)
     colores = np.stack([v.color for v in vistas])
 
+    avisar(f"Fusión TSDF en {n}³ vóxeles")
     tsdf, peso, color = motor.integrar_tsdf(profs, colores, K, R, t, origen, tam, n,
                                             cfg.truncamiento_voxeles * tam)
+    avisar("Extrayendo la superficie (Surface Nets)")
     vertices, rgb, caras = motor.extraer_superficie(tsdf, peso, color, origen, tam, cfg.peso_min)
+    avisar(f"Quitando piezas sueltas de {len(caras):,} triángulos".replace(",", " "))
     vertices, rgb, caras = limpiar_componentes(vertices, rgb, caras, cfg.fraccion_componente_min)
     return Malla(vertices, rgb, caras, normales_vertices(vertices, caras))
 

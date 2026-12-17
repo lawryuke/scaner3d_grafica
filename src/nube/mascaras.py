@@ -8,6 +8,7 @@ El usuario puede corregir las máscaras en el cliente web antes de continuar.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
 
 import cv2
@@ -47,11 +48,12 @@ def _grabcut_propagado(imagen: np.ndarray, gris: np.ndarray, gris_prev: np.ndarr
     return semillas
 
 
-def generar_mascaras(imagenes: Path, destino: Path, nombres: list[str]) -> list[str]:
+def generar_mascaras(imagenes: Path, destino: Path, nombres: list[str],
+                     progreso: Callable[[int, int], None] | None = None) -> list[str]:
     """Crea una máscara PNG (0 = fondo, 255 = objeto) por cada vista."""
     destino.mkdir(exist_ok=True)
     gris_prev = mascara_prev = None
-    for nombre in nombres:
+    for i, nombre in enumerate(nombres):
         imagen = cv2.imread(str(imagenes / nombre))
         if imagen is None:
             raise ErrorCaptura("No se pudo decodificar una vista rectificada.")
@@ -70,6 +72,8 @@ def generar_mascaras(imagenes: Path, destino: Path, nombres: list[str]) -> list[
         mascara = cv2.resize(mascara_prev * 255, (ancho, alto), interpolation=cv2.INTER_NEAREST)
         if not cv2.imwrite(str(destino / nombre), mascara):
             raise OSError("No se pudo guardar una máscara.")
+        if progreso:
+            progreso(i + 1, len(nombres))
     return nombres
 
 

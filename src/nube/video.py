@@ -19,6 +19,7 @@ import hashlib
 import json
 import struct
 import subprocess
+from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 
@@ -145,7 +146,8 @@ def huella(video: Path) -> str:
         return hashlib.file_digest(flujo, "sha256").hexdigest()
 
 
-def extraer_fotogramas(video: Path, destino: Path, cfg: ConfigVideo, factor: float = 1.0) -> dict:
+def extraer_fotogramas(video: Path, destino: Path, cfg: ConfigVideo, factor: float = 1.0,
+                       avisar: Callable[[str], None] = lambda _: None) -> dict:
     """Ejecuta la etapa completa y devuelve el manifiesto de vistas.
 
     ``factor`` multiplica la frecuencia de muestreo (más vistas, más solapamiento),
@@ -153,10 +155,12 @@ def extraer_fotogramas(video: Path, destino: Path, cfg: ConfigVideo, factor: flo
     """
     info = inspeccionar(video)
     fps = frecuencia(info["duracion"], replace(cfg, fps=cfg.fps * factor))
+    avisar(f"Decodificando {info['duracion']:.0f} s de video a {fps:.1f} fotogramas por segundo")
     candidatos = decodificar(video, destino, cfg, fps)
     if not candidatos:
         raise ErrorCaptura("No se pudo decodificar ningún fotograma del video.")
     uniformar_orientacion(candidatos)
+    avisar(f"Eligiendo las vistas nítidas entre {len(candidatos)} fotogramas")
     vistas = seleccionar(candidatos, cfg, fps)
     if len(vistas) < cfg.vistas_min:
         raise ErrorCaptura("Faltan vistas nítidas y distintas. Recorre el objeto despacio con buena luz.")

@@ -18,13 +18,15 @@ Un solo puerto (8080 por defecto) recibe el video, informa del avance con Server
 | `POST /jobs/{id}/submit` | Con el archivo completo, encola la preparación (`mode: "preparar"`). |
 | `GET /jobs` · `GET /jobs/{id}` | Historial del propietario o estado de un trabajo. |
 | `GET /jobs/{id}/events` | SSE: cada cambio de estado como `data: {...}`. Admite `Last-Event-ID`. Se cierra en `review`, `done`, `failed` o `recapture`. |
+| `GET /jobs/{id}/frames` | Vistas extraídas del video, en cualquier etapa: `[{name, seconds, registered, mask}]`. `registered` es `null` hasta calibrar; `mask` indica si ya tiene silueta. |
+| `GET /jobs/{id}/frames/{nombre}` | Miniatura JPEG de la vista; con silueta, el fondo aparece oscurecido. |
 | `GET /jobs/{id}/views` | En revisión: nombres de las vistas (`["000003.png", ...]`). |
 | `GET /jobs/{id}/views/{nombre}/image` · `/mask` | Imagen rectificada o máscara PNG. |
 | `PUT /jobs/{id}/views/{nombre}/mask` | PNG corregido del mismo tamaño (blanco = objeto). |
 | `GET` · `PUT /jobs/{id}/box` | Caja `{"center": [x,y,z], "radius": r, "projections": {...}}`. PUT acepta `{"center", "radius"}` o `{"auto": true}`. |
 | `POST /jobs/{id}/continue` | Confirma la revisión y encola la nube densa y la malla (`mode: "nube"`). |
 | `POST /jobs/{id}/retry` | Tras un fallo: vuelve a la revisión. Con `?lean=1` reintenta con el perfil ligero. |
-| `GET /jobs/{id}/artifacts/{nombre}?attempt=n` | Vistas previas publicadas (`dispersa.glb`, `nube.glb`) y, en `done`: `nube.ply`, `nube.glb`, `malla.ply` y `malla.glb`. |
+| `GET /jobs/{id}/artifacts/{nombre}?attempt=n` | Vistas previas publicadas (`dispersa.glb` tras calibrar, `parcial-{n}.glb` con los primeros n mapas de profundidad, `nube.glb`) y, en `done`: `nube.ply`, `nube.glb`, `malla.ply` y `malla.glb`. |
 | `DELETE /jobs/{id}` | Elimina el trabajo (409 mientras se procesa). |
 
 ## Estado de un trabajo
@@ -34,7 +36,11 @@ Un solo puerto (8080 por defecto) recibe el video, informa del avance con Server
 | `stage` | `uploading` → `queued` → `starting` → `extracting` → `calibrating` → `segmenting` → `review` → `queued` → `starting` → `reconstructing` → `meshing` → `publishing` → `done`. También `failed` (error técnico, se puede reintentar) y `recapture` (hay que grabar otra toma). |
 | `mode` | Fase en cola: `preparar`, `nube` o `ligero`. |
 | `attempt` | Número de ejecución; los artefactos se piden con este número. |
-| `progress` | Porcentaje durante `reconstructing` y `meshing`. |
+| `progress` | Porcentaje de la etapa actual cuando se conoce (`segmenting`, `reconstructing`); `null` si no. |
+| `detail` | Sub-paso en curso (p. ej. `Mapa de profundidad 12 de 47 (CUDA)`). |
+| `log` | Últimas líneas de salida del proceso (COLMAP y avisos), como mucho una actualización por segundo. |
+| `failedStage` | En `failed` o `recapture`: etapa en la que se detuvo. |
+| `stageSince`, `now` | Inicio de la etapa actual y hora del servidor (segundos Unix), para mostrar el tiempo transcurrido. |
 | `preview` | Artefacto que el visor debe mostrar. |
 | `points`, `triangles` | Puntos de la nube y triángulos de la malla. |
 | `calibration` | `{registered, selected, matching, reprojection_px}` tras calibrar. |
