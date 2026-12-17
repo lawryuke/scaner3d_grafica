@@ -199,16 +199,6 @@ Los parámetros están en `src/nube/config.py` (`ConfigVideo`, `ConfigDensa`, `C
 - `test_servidor.py`: subida reanudable, propiedad de los trabajos, revisión de máscaras, SSE y descargas.
 - `test_exportar.py`: PLY/GLB válidos y geometría de cámaras.
 
-## Cambios respecto al cliente de ProbeSDF
-
-El cliente se copió de `ProbeSDF/capture/web` y conserva su funcionamiento (grabación, subida reanudable, revisión de máscaras, historial). Cambios:
-
-- Etapa **Construyendo la malla**, botones **Ver malla** / **Ver nube de puntos** y cuatro descargas (malla y nube, PLY y GLB), con el conteo de triángulos y puntos.
-- El visor muestra nubes de puntos con **tamaño de punto ajustable** y mallas con la opción **Mostrar triángulos**.
-- Avance en porcentaje sin niveles de detalle (LOD); títulos, marca y variables de entorno (`NUBE_*`).
-- Comentarios en español.
-
-La API mantiene las mismas rutas y nombres de campos que la de ProbeSDF (ver `docs/API.md`).
 
 ## Limitaciones
 
