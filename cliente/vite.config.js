@@ -8,6 +8,9 @@ const listener = {
   host: process.env.NUBE_CLIENTE_HOST || "127.0.0.1",
   port: Number(process.env.NUBE_CLIENTE_PUERTO || 5173),
   strictPort: true,
+  // Nombres extra por los que se entra (dominio del VPS, nombre de Tailscale),
+  // separados por comas. Las direcciones IP se aceptan siempre.
+  allowedHosts: (process.env.NUBE_CLIENTE_DOMINIOS || "").split(",").filter(Boolean),
   proxy: Object.fromEntries(
     ["/health", "/jobs", "/demo"].map(path => [path, { target, changeOrigin: true }]),
   ),

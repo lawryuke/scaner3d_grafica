@@ -29,6 +29,7 @@ import math
 import os
 import re
 import secrets
+import shutil
 import struct
 import threading
 import time
@@ -41,7 +42,6 @@ from nube.servidor.almacen import Almacen
 from nube.servidor.cola import Cola
 from nube.trabajo import guardar_json, leer_json
 
-LIMITE_VIDEO = 512 * 1024**2
 FRAGMENTO = 4 * 1024**2
 NOMBRE_VISTA = re.compile(r"[0-9]{6}\.png")
 ETAPAS_FINALES_SSE = {"done", "failed", "recapture", "review"}
@@ -97,8 +97,11 @@ def crear_app(almacen: Almacen, cola: Cola) -> Flask:
         tamano, huella = datos.get("size"), datos.get("digest", "")
         if not isinstance(huella, str) or not re.fullmatch("[0-9a-f]{64}", huella):
             abort(400, "Falta la huella SHA-256 del archivo.")
-        if type(tamano) is not int or not 0 < tamano <= LIMITE_VIDEO:
-            abort(400, "Selecciona un video de hasta 512 MiB.")
+        if type(tamano) is not int or tamano <= 0:
+            abort(400, "Falta el tamaño del video.")
+        # Sin límite de tamaño: solo se exige espacio libre en el disco de datos.
+        if tamano > shutil.disk_usage(almacen.raiz).free - 2 * 1024**3:
+            abort(507, "No hay espacio en el disco del servidor para este video.")
         token = propietario()
         if not re.fullmatch("[a-f0-9]{64}", token):
             token = secrets.token_hex(32)

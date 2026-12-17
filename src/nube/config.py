@@ -13,9 +13,9 @@ from dataclasses import dataclass, field, replace
 class ConfigVideo:
     """Extracción de fotogramas."""
 
-    fps: float = 4.0               # fotogramas por segundo que se decodifican
+    fps: float = 4.0               # fotogramas por segundo que se decodifican (máximo)
     lado_max: int = 1280           # lado mayor de cada fotograma
-    duracion_max_s: float = 150.0  # duración máxima aceptada
+    candidatos_max: int = 600      # en videos largos se baja la frecuencia para no pasar de aquí
     nitidez_min: float = 8.0       # varianza mínima del laplaciano
     diferencia_min: float = 1.2    # diferencia media mínima con la vista anterior
     vistas_min: int = 8            # vistas necesarias para continuar

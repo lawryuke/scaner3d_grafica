@@ -1,0 +1,618 @@
+\documentclass[12pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish,es-tabla]{babel}
+\usepackage{lmodern}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{float}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{hyperref}
+\hypersetup{hidelinks}
+\graphicspath{{figuras/}}
+\captionsetup{font=small,labelfont=bf}
+\setlist{itemsep=2pt}
+
+\definecolor{unsa}{RGB}{110,35,52}
+\lstset{
+  basicstyle=\ttfamily\footnotesize,
+  keywordstyle=\color{unsa}\bfseries,
+  commentstyle=\color{gray},
+  breaklines=true,
+  frame=single,
+  showstringspaces=false,
+  columns=fullflexible,
+  inputencoding=utf8,
+  extendedchars=true,
+  literate={á}{{\'a}}1 {é}{{\'e}}1 {í}{{\'i}}1 {ó}{{\'o}}1 {ú}{{\'u}}1 {ñ}{{\~n}}1
+}
+
+\begin{document}
+
+% ── Portada ─────────────────────────────────────────────────
+\begin{titlepage}
+    \centering
+    {\bfseries\large UNIVERSIDAD NACIONAL DE SAN AGUSTÍN \par}
+    \vspace{0.3cm}
+    {\bfseries\large FACULTAD DE INGENIERÍA DE PRODUCCIÓN Y SERVICIOS \par}
+    \vspace{0.3cm}
+    {\bfseries\large ESCUELA PROFESIONAL DE CIENCIA DE LA COMPUTACIÓN \par}
+    \vspace{1.5cm}
+    \includegraphics[width=0.33\textwidth]{logo_unsa.png}\par
+    \vspace{1.2cm}
+
+    {\Large \textquotedblleft Escáner 3D de objetos a partir de video mediante estéreo multivista y fusión volumétrica en CUDA\textquotedblright \par}
+    \vspace{0.5cm}
+
+    \begin{center}
+        {\large \textbf{INTEGRANTES:} \par}
+        \vspace{0.1cm}
+        MACHACA MUÑIZ, José Alejandro \\
+        MIRAMIRA BELLIDO, Rimsky Augusto \\
+        \vspace{0.3cm}
+        {\textbf{ASIGNATURA:} Computación Gráfica \par}
+        \vspace{0.3cm}
+        {\textbf{DOCENTE:} Gutiérrez Cáceres Juan Carlos \par}
+        \vspace{0.3cm}
+        {\textbf{AÑO ACADÉMICO:} 2026 - B \par}
+    \end{center}
+
+    \vfill
+
+    {\large Arequipa \par}
+    {\large 2026 \par}
+\end{titlepage}
+
+\tableofcontents
+\newpage
+
+% ───────────────────────────────────────────────────────────
+\section{Título del proyecto}
+
+\textbf{Escáner 3D de objetos a partir de video mediante estéreo multivista y fusión volumétrica en CUDA.}
+
+El sistema recibe un video grabado alrededor de un objeto inmóvil, con un teléfono o una cámara cualquiera, y devuelve dos modelos 3D con color: una \textbf{nube de puntos densa} y una \textbf{malla triangular}. Se usa de tres formas:
+\begin{itemize}
+  \item desde una aplicación web, donde se graba o sube el video, se revisan las máscaras del objeto y se gira el resultado;
+  \item desde la terminal, con un script que envía el video al servidor y descarga los modelos;
+  \item con un visor de escritorio en OpenGL que abre las mallas y nubes generadas.
+\end{itemize}
+
+A diferencia de un enfoque neuronal, toda la reconstrucción densa se implementó en el proyecto con algoritmos clásicos de geometría multivista:
+\begin{itemize}
+  \item barrido de planos (\emph{plane sweep}) con correlación ZNCC;
+  \item filtrado por consistencia geométrica;
+  \item fusión volumétrica TSDF;
+  \item extracción de la superficie con Surface Nets.
+\end{itemize}
+El trabajo se reparte entre dos lenguajes: Python organiza el procesamiento, y los núcleos de cálculo están escritos en C++ y CUDA. La aplicación web parte del cliente del proyecto anterior (ProbeSDF). El código está en \url{https://github.com/lawryuke/scaner3d}.
+
+% ───────────────────────────────────────────────────────────
+\section{Integrantes}
+
+\begin{itemize}
+  \item Machaca Muñiz, José Alejandro
+  \item Miramira Bellido, Rimsky Augusto
+\end{itemize}
+
+% ───────────────────────────────────────────────────────────
+\section{Metodología de implementación}
+
+\subsection{Técnica de escaneo 3D utilizada}
+
+Se trata de un escaneo \textbf{pasivo basado en imágenes}: no proyecta luz ni usa sensores de profundidad. La forma se infiere solo de fotografías tomadas desde distintos puntos de vista, en tres etapas:
+
+\begin{enumerate}
+  \item \textbf{Fotogrametría (Structure from Motion)} con COLMAP~\cite{colmap-sfm}. Estima la posición, la orientación y los parámetros internos de la cámara en cada fotograma, junto con una nube de puntos dispersa.
+  \item \textbf{Estéreo multivista (MVS)} propio, en CUDA. Para cada vista se calcula un mapa de profundidad comparando la imagen con sus vecinas~\cite{collins,mvs-tutorial}. Los mapas se depuran entre sí y se convierten en la nube densa.
+  \item \textbf{Fusión volumétrica} propia, en CUDA. Los mapas se integran en una función de distancia con signo truncada (TSDF)~\cite{curless}, y de ella se extrae la malla con Surface Nets~\cite{surfacenets}, la variante dual de Marching Cubes~\cite{marchingcubes}.
+\end{enumerate}
+
+La Figura~\ref{fig:pipeline} resume el flujo completo.
+
+\begin{figure}[H]
+\centering
+\footnotesize
+\setlength{\fboxsep}{4pt}
+\begin{tabular}{c}
+\fbox{Video (MP4/MOV/WebM)} $\rightarrow$
+\fbox{Fotogramas nítidos} $\rightarrow$
+\fbox{COLMAP: poses + nube dispersa} \\[6pt]
+$\rightarrow$ \fbox{Máscaras (GrabCut)} $\rightarrow$
+\fbox{Revisión del usuario} $\rightarrow$
+\fbox{Caja del objeto} \\[6pt]
+$\rightarrow$ \fbox{Mapas de profundidad (CUDA)} $\rightarrow$
+\fbox{Filtro de consistencia (CUDA)} $\rightarrow$
+\fbox{Nube densa} \\[6pt]
+$\rightarrow$ \fbox{Fusión TSDF (CUDA)} $\rightarrow$
+\fbox{Surface Nets (CUDA)} $\rightarrow$
+\fbox{Malla PLY / GLB}
+\end{tabular}
+\caption{Pipeline del escáner, de video a nube de puntos y malla.}
+\label{fig:pipeline}
+\end{figure}
+
+\subsection{Hardware empleado}
+
+\begin{table}[H]
+\centering
+\begin{tabularx}{\textwidth}{lX}
+\toprule
+Componente & Detalle \\
+\midrule
+GPU & NVIDIA GeForce RTX 4060, 8 GB de VRAM (compute capability 8.9) \\
+CPU & AMD Ryzen 5 5600G, 6 núcleos / 12 hilos \\
+Memoria & 14 GB de RAM \\
+Sistema operativo & Ubuntu 26.04.1 LTS \\
+Cámara & Teléfono móvil, cámara trasera, video $1920\times1080$ a 30 fps \\
+Cliente & Navegador en Android o PC; visor OpenGL en el PC \\
+\bottomrule
+\end{tabularx}
+\caption{Hardware utilizado.}
+\end{table}
+
+La GPU es opcional. Los mismos algoritmos están escritos también en C++ con OpenMP, y el sistema los usa si no hay CUDA. Con GPU el procesamiento es unas 54 veces más rápido (Tabla~\ref{tab:cpu-gpu}).
+
+\subsection{Software y librerías utilizadas}
+
+\begin{table}[H]
+\centering
+\begin{tabularx}{\textwidth}{lX}
+\toprule
+Capa & Software y librerías \\
+\midrule
+Núcleo (C++17/CUDA) & CUDA 13.5 (nvcc con g++ 13), Thrust, OpenMP, CMake 4.2, pybind11, scikit-build-core \\
+Pipeline (Python 3.11) & FFmpeg 8~\cite{ffmpeg}, pycolmap 3.13~\cite{colmap-sfm}, OpenCV 4.14~\cite{opencv}, NumPy 2.4, SciPy 1.17 \\
+Servicio & Flask 3.1 y waitress 3.0 (API HTTP, subida reanudable, eventos SSE) \\
+Cliente web & React 19, Three.js~\cite{threejs}, Vite 7, Node 26 \\
+Visor de escritorio & C++ con OpenGL y freeglut 3.4 \\
+Pruebas & pytest (32 pruebas, incluidas escenas sintéticas y la comparación CPU/CUDA) \\
+\bottomrule
+\end{tabularx}
+\caption{Software y librerías.}
+\end{table}
+
+\paragraph{Arquitectura.} El código se organiza en capas:
+\begin{itemize}
+  \item \textbf{Núcleo} (\texttt{nucleo/}). La matemática compartida está en \texttt{comun.hpp}, con funciones marcadas \texttt{\_\_host\_\_ \_\_device\_\_}. Así la versión CPU y la versión CUDA ejecutan exactamente las mismas fórmulas y las pruebas pueden compararlas. El núcleo se compila como módulo de Python \texttt{nube.\_nucleo} con pybind11.
+  \item \textbf{Pipeline} (\texttt{src/nube/}). Un módulo de Python por etapa: video, calibración, máscaras, caja, densificación, mallado y exportación.
+  \item \textbf{Servicio} (\texttt{src/nube/servidor/}). Expone la misma API que el proyecto anterior, de modo que el cliente web se reutiliza sin cambios de protocolo. Una cola ejecuta \texttt{python -m nube.pipeline} en un proceso aparte y convierte sus líneas \texttt{NUBE \{json\}} en eventos para el navegador.
+  \item \textbf{Clientes}: la aplicación web (\texttt{cliente/}), el script \texttt{scripts/procesar.sh} y el visor OpenGL (\texttt{visor/}).
+\end{itemize}
+
+\subsection{Proceso de captura}
+
+\begin{enumerate}
+  \item El objeto se coloca inmóvil, con buena luz y textura visible.
+  \item Se graba un video de 20 a 60~s recorriendo el objeto en una vuelta completa, primero a media altura y luego más elevado. Se aceptan videos MP4, MOV o WebM de hasta 150~s.
+  \item La subida es \textbf{reanudable}: el video se envía en fragmentos de 4~MiB con su desplazamiento. Si la red se corta, la subida continúa desde el último byte recibido.
+  \item \textbf{Selección de vistas.} FFmpeg extrae 4 fotogramas por segundo, con el lado mayor limitado a 1280~px. De cada par consecutivo se conserva el más nítido, midiendo la nitidez como la varianza del Laplaciano. También se descarta el fotograma casi idéntico al anterior:
+  \[
+    \text{nitidez}(I) = \operatorname{Var}\!\left(\nabla^2 I\right),\qquad
+    \text{conservar si nitidez} > 8 \;\wedge\; \overline{|I - I_{\text{prev}}|} > 1{,}2 .
+  \]
+\end{enumerate}
+
+En la prueba con un torito de cerámica de Pucará, el video de 23,8~s produjo 47 vistas útiles de $717\times1280$~px (Figura~\ref{fig:entrada}).
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{entrada.jpg}
+\caption{Cuatro de las 47 vistas seleccionadas del video del torito.}
+\label{fig:entrada}
+\end{figure}
+
+\subsection{Calibración}
+
+La calibración se hace sin patrón ni tablero, solo con las imágenes (\emph{autocalibración}), usando pycolmap:
+\begin{enumerate}
+  \item \textbf{Características}: puntos SIFT en cada fotograma, suponiendo una sola cámara para todo el video.
+  \item \textbf{Emparejamiento secuencial} entre fotogramas cercanos. Si el recorrido no queda cubierto, se repite con \textbf{emparejamiento exhaustivo}.
+  \item \textbf{Reconstrucción incremental} (SfM). Estima los parámetros intrínsecos $K$ y la pose $[R\,|\,t]$ de cada vista con \emph{bundle adjustment}, que minimiza el error de reproyección:
+  \[
+    \min_{K,R_i,t_i,X_j}\;\sum_{i,j}\left\| \pi\!\left(K(R_iX_j + t_i)\right) - x_{ij} \right\|^2 .
+  \]
+  \item \textbf{Control de cobertura.} El video se divide en 4 tramos. Se exige que al menos el 65\,\% de las vistas estén registradas \emph{y} que haya vistas en cada tramo, para detectar cuando solo se reconstruyó un lado del objeto.
+  \item \textbf{Rectificación}: se elimina la distorsión de la lente y quedan cámaras \emph{pinhole} ideales.
+\end{enumerate}
+
+Resultado en el torito: 47 de 47 vistas registradas, $f_x \approx f_y \approx 1089$~px y error medio de reproyección de \textbf{0,56~px}.
+
+Hay un detalle de convención: COLMAP sitúa el centro del primer píxel en $(0{,}5;\,0{,}5)$, mientras que el núcleo usa $(0;\,0)$. Por eso se resta medio píxel a $c_x$ y $c_y$ al convertir las cámaras.
+
+\subsection{Obtención de profundidad}
+
+La profundidad se obtiene con un \textbf{barrido de planos} (\emph{plane sweep}) multivista~\cite{collins}, implementado en un kernel CUDA con un hilo por píxel.
+
+\paragraph{Vistas fuente.} Para cada vista de referencia se eligen 4 vistas fuente. Se prefieren las que forman con ella, vistas desde el centro del objeto, un ángulo cercano a $15^\circ$ (entre $4^\circ$ y $45^\circ$). Con ángulos menores la profundidad es imprecisa; con ángulos mayores las imágenes se parecen poco.
+
+\paragraph{Hipótesis de profundidad.} El rango $[d_{\min}, d_{\max}]$ se obtiene de la caja del objeto (sección~\ref{sec:filtrado}). Se prueban 128 planos fronto-paralelos, repartidos uniformemente en \emph{profundidad inversa}, lo que da más planos cerca de la cámara:
+\[
+  d_i = \left(\frac{1}{d_{\max}} + \frac{i}{N-1}\left(\frac{1}{d_{\min}} - \frac{1}{d_{\max}}\right)\right)^{-1}, \quad i = 0,\dots,N-1 .
+\]
+Un píxel $\mathbf{p}=(u,v,1)^\top$ de la referencia, supuesto a profundidad $d$, se transfiere a la vista fuente $s$ con una homografía que depende de $d$:
+\[
+  \mathbf{p}_s \sim d\,M_s\,\mathbf{p} + \mathbf{b}_s,\qquad
+  M_s = K_s R_s R_r^\top K_r^{-1},\qquad
+  \mathbf{b}_s = K_s\left(\mathbf{t}_s - R_s R_r^\top \mathbf{t}_r\right).
+\]
+
+\paragraph{Costo.} La semejanza entre la ventana de la referencia y la transferida se mide con la correlación cruzada normalizada de media cero (ZNCC), que no se ve afectada por cambios de brillo ni de contraste:
+\[
+  \text{ZNCC}(a,b) = \frac{\sum_k (a_k-\bar a)(b_k-\bar b)}{\sqrt{\sum_k (a_k-\bar a)^2\,\sum_k (b_k-\bar b)^2}} \in [-1, 1].
+\]
+La ventana tiene $7\times7$ muestras separadas 2~px, de modo que cubre $13\times13$~px con el costo de 49 muestras. La puntuación de una hipótesis es el promedio de las \textbf{2 mejores} ZNCC entre las 4 fuentes, para tolerar que alguna fuente tenga el punto ocluido.
+
+\paragraph{Refinamiento.} Se elige el plano con mayor puntuación y se ajusta una parábola con sus dos vecinos para obtener precisión por debajo del espaciado entre planos:
+\[
+  \delta = \frac{1}{2}\,\frac{c_{i-1} - c_{i+1}}{c_{i-1} - 2c_i + c_{i+1}} \in [-\tfrac12, \tfrac12],\qquad d = d_{i+\delta}.
+\]
+Se descartan los píxeles con confianza (ZNCC) menor que 0,5 o fuera de la máscara del objeto. El Listado~\ref{lst:kernel} muestra el kernel. Los mapas se calculan a $448\times800$~px (lado mayor 800).
+
+\begin{lstlisting}[language=C++,caption={Kernel CUDA del barrido de planos (\texttt{nucleo/src/cuda/algoritmos\_cuda.cu}). Las funciones que llama están en \texttt{comun.hpp} y son las mismas que usa la versión CPU.},label=lst:kernel]
+__global__ void kernel_barrido(const float* ref, const float* fuentes, int num_fuentes,
+                               int ancho, int alto, const Homografia* hs,
+                               ParametrosBarrido p, float* prof, float* conf) {
+    const int u = blockIdx.x * blockDim.x + threadIdx.x;   // un hilo por píxel
+    const int v = blockIdx.y * blockDim.y + threadIdx.y;
+    if (u >= ancho || v >= alto) return;
+    float mejor = -1.0f;
+    int indice = -1;
+    for (int i = 0; i < p.num_planos; ++i) {               // 128 hipótesis
+        const float d = profundidad_plano(p, static_cast<float>(i));
+        const float s = puntuacion_hipotesis<MAX_FUENTES>(ref, fuentes, num_fuentes,
+                                                          ancho, alto, hs, u, v, d, p);
+        if (s > mejor) { mejor = s; indice = i; }
+    }
+    // ... refinamiento parabólico con los planos indice-1 e indice+1
+}
+\end{lstlisting}
+
+La Figura~\ref{fig:profundidad} muestra el resultado en una vista. El barrido estima profundidad en toda la imagen, incluida la mesa. La máscara y la confianza recortan el objeto, y los filtros de la sección siguiente eliminan las estimaciones que otras vistas no confirman.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{profundidad.jpg}
+\caption{Profundidad de una vista (color: cerca en azul, lejos en rojo; negro: sin dato). Arriba: foto, profundidad estimada y confianza ZNCC. Abajo: tras aplicar máscara y confianza, y tras los filtros de consistencia usados para la nube (estricto) y para la malla (amplio).}
+\label{fig:profundidad}
+\end{figure}
+
+\subsection{Generación de nube de puntos}
+
+\paragraph{Nube dispersa.} COLMAP triangula los puntos SIFT emparejados. Se conservan los vistos en al menos 3 imágenes: 7\,275 puntos, de los cuales 6\,559 quedan dentro de la caja del objeto (Figura~\ref{fig:nube-dispersa}). Esta nube cumple tres funciones:
+\begin{itemize}
+  \item comprueba que las cámaras rodean el objeto;
+  \item sirve para estimar la caja de reconstrucción;
+  \item es la primera vista previa que ve el usuario.
+\end{itemize}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{nube_dispersa.jpg}
+\caption{Nube dispersa de COLMAP. Izquierda: proyectada sobre una de las cámaras (gris: fuera de la caja). Derecha: vista superior con la trayectoria de las 47 cámaras (azul) y su dirección de vista.}
+\label{fig:nube-dispersa}
+\end{figure}
+
+\paragraph{Nube densa.} Los mapas de profundidad filtrados (sección~\ref{sec:filtrado}) se convierten en puntos 3D, en un kernel con un hilo por píxel, retroproyectando cada píxel válido:
+\[
+  \mathbf{X} = R^\top\!\left(d\,K^{-1}(u, v, 1)^\top - \mathbf{t}\right),
+\]
+y cada punto toma el color de su píxel. Los 47 mapas aportan 1,7 millones de puntos con mucha redundancia. Para reducirla, se \textbf{submuestrean por vóxel} en la GPU:
+\begin{enumerate}
+  \item cada punto recibe una clave de 64 bits con los índices de su vóxel (lado $2r/384$);
+  \item los puntos se ordenan por clave con \texttt{thrust::sort\_by\_key};
+  \item los puntos de un mismo vóxel se promedian con \texttt{thrust::reduce\_by\_key}.
+\end{enumerate}
+Al final se eliminan los puntos aislados: se descarta todo punto cuya distancia media a sus 16 vecinos supera la media en más de 2 desviaciones estándar. El resultado en el torito es una nube de \textbf{398\,330 puntos} con color.
+
+\subsection{Filtrado y procesamiento adicional}
+\label{sec:filtrado}
+
+\paragraph{Segmentación del objeto.} Para cada vista se calcula una máscara binaria con GrabCut~\cite{grabcut}, a un tercio de la resolución, partiendo de un rectángulo con un margen de 1/12 del borde. Si la máscara sale casi vacía (menos del 2,5\,\% de la imagen), se traslada la del fotograma anterior con flujo óptico de Farnebäck~\cite{farneback} y se usa como semilla de un nuevo GrabCut. El usuario puede corregir las máscaras con un pincel en la aplicación web (Figura~\ref{fig:mascaras}).
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{mascaras.jpg}
+\caption{Máscaras automáticas (verde, contorno amarillo) y caja de reconstrucción (celeste). En la vista central, la máscara incluye la sombra y parte de la mesa.}
+\label{fig:mascaras}
+\end{figure}
+
+\paragraph{Caja de reconstrucción.} Un punto disperso se considera del objeto si cae dentro de la máscara en al menos 3 vistas. Con esos puntos, la caja se calcula a partir de los percentiles 1 y 99, que descartan valores atípicos:
+\[
+  \mathbf{c} = \tfrac{1}{2}(\mathbf{p}_{1} + \mathbf{p}_{99}),\qquad
+  r = 0{,}65\,\max(\mathbf{p}_{99} - \mathbf{p}_{1}).
+\]
+La caja limita el rango de profundidades del barrido, recorta la nube densa y define el volumen de la TSDF.
+
+\paragraph{Filtro de consistencia geométrica.} Este filtro es el que más ruido elimina. Para cada píxel con profundidad $d$ de la vista $r$:
+\begin{enumerate}
+  \item se reconstruye el punto 3D y se proyecta en cada una de 6 vistas vecinas $j$;
+  \item se lee la profundidad $d_j$ que esa vista estimó en ese lugar;
+  \item el punto de la vista $j$ se reproyecta de vuelta a la vista $r$.
+\end{enumerate}
+La vista $j$ \emph{confirma} el píxel si el viaje de ida y vuelta cierra:
+\[
+  \|\mathbf{p} - \mathbf{p}'\| < \tau_{px} \quad\wedge\quad \frac{|d - d'|}{d} < \tau_{rel}.
+\]
+El píxel se conserva si lo confirman suficientes vecinas. Se usan dos juegos de umbrales:
+\begin{itemize}
+  \item \textbf{Para la nube}, estrictos: 1~px, 1\,\% y 2 confirmaciones. Cada punto debe ser fiable por sí solo.
+  \item \textbf{Para la malla}, amplios: 2~px, 2\,\% y 1 confirmación. La TSDF promedia el ruido de muchas vistas, pero necesita mapas casi completos; con los umbrales estrictos la malla quedaba con agujeros.
+\end{itemize}
+
+\begin{table}[H]
+\centering
+\begin{tabular}{lrr}
+\toprule
+Píxeles (47 vistas, $448\times800$) & Cantidad & \% de la máscara \\
+\midrule
+Dentro de la máscara & 3\,527\,216 & 100,0 \\
+Con confianza ZNCC $\geq 0{,}5$ & 2\,868\,439 & 81,3 \\
+Tras el filtro estricto (nube) & 1\,708\,809 & 48,4 \\
+Tras el filtro amplio (malla) & 2\,254\,582 & 63,9 \\
+\bottomrule
+\end{tabular}
+\caption{Píxeles que sobreviven a cada filtro en el torito.}
+\label{tab:filtros}
+\end{table}
+
+\paragraph{Postproceso de la malla.} Después de extraer la malla (sección siguiente):
+\begin{enumerate}
+  \item se eliminan las piezas conexas con menos del 2\,\% de los triángulos (componentes conexas con SciPy);
+  \item se calculan normales por vértice, ponderadas por área, para la iluminación;
+  \item se orienta el modelo: la vertical se estima como el promedio del eje ``arriba'' de las cámaras. Esa matriz se guarda en el GLB y como comentario en la cabecera del PLY, sin modificar las coordenadas, para que los visores muestren el objeto derecho;
+  \item los archivos se escriben primero en un archivo temporal y luego se renombran, para que nunca se descargue un archivo a medias.
+\end{enumerate}
+
+\subsection{Reconstrucción de superficie}
+
+\paragraph{Fusión TSDF.} La caja se divide en una rejilla de $256^3$ vóxeles. Un kernel CUDA, con un hilo por vóxel, proyecta el centro $\mathbf{X}$ del vóxel en cada vista $v$ y compara su profundidad $z_v(\mathbf{X})$ con la del mapa en ese píxel, $D_v$~\cite{curless}:
+\[
+  \text{tsdf}(\mathbf{X}) = \frac{1}{|V|}\sum_{v\in V} \min\!\left(1,\; \frac{D_v - z_v(\mathbf{X})}{\mu}\right),
+  \qquad V = \{v : D_v - z_v(\mathbf{X}) > -\mu\}.
+\]
+El valor es positivo delante de la superficie y negativo detrás. El truncamiento $\mu$ es de 4 vóxeles, y los vóxeles más allá de $\mu$ detrás de la superficie no se actualizan, porque esa zona está oculta. El peso de cada vóxel es $|V|$, el número de vistas que lo observan, y su color es el promedio de los píxeles cercanos a la superficie. La Figura~\ref{fig:tsdf} muestra un corte del volumen.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.55\textwidth]{tsdf.jpg}
+\caption{Corte horizontal de la TSDF a la altura del cuerpo del torito. Azul: delante de la superficie (vacío). Rojo: detrás (interior). Gris: observado por menos de 2 vistas. Negro: cruce por cero, es decir, la superficie.}
+\label{fig:tsdf}
+\end{figure}
+
+\paragraph{Surface Nets.} La superficie es el conjunto donde la TSDF vale cero. Se extrae con Surface Nets~\cite{surfacenets}, la variante \emph{dual} de Marching Cubes~\cite{marchingcubes}:
+\begin{enumerate}
+  \item En cada celda (cubo de 8 vóxeles) donde la TSDF cambia de signo se coloca \textbf{un vértice}, en el promedio de los cruces por cero de sus aristas. Los cruces se calculan por interpolación lineal, $t = f_a/(f_a - f_b)$.
+  \item Cada arista de la rejilla que cruza la superficie genera \textbf{un cuadrilátero}, que une los vértices de las 4 celdas que la comparten. El cuadrilátero se divide en dos triángulos, orientados con la normal hacia fuera.
+\end{enumerate}
+A diferencia de Marching Cubes, este método no necesita tablas de casos y produce triángulos mejor proporcionados. En la GPU se ejecuta en cuatro pasos:
+\begin{enumerate}
+  \item se marcan las celdas con vértice;
+  \item se numeran con una suma de prefijos (\texttt{thrust::exclusive\_scan});
+  \item se calculan las posiciones de los vértices;
+  \item se generan las caras con otra suma de prefijos.
+\end{enumerate}
+Así el resultado es determinista y la CPU y la GPU producen la misma malla. Se exige que las 8 esquinas de la celda las observen al menos 2 vistas, para no inventar superficie en zonas no vistas. En el torito, la malla resultante tiene \textbf{82\,290 vértices y 155\,378 triángulos}.
+
+% ───────────────────────────────────────────────────────────
+\section{Resultados y evaluación del sistema}
+
+\subsection{Modelo 3D generado y diferentes vistas}
+
+La Figura~\ref{fig:resultado} compara, desde la misma cámara calibrada, el fotograma de entrada, la nube densa, la geometría de la malla y la malla con color. La Figura~\ref{fig:vistas} muestra lo mismo desde otras tres cámaras del recorrido. Las imágenes se generaron con un renderizador por software propio (\texttt{scripts/figura\_readme.py}) que usa exactamente las cámaras de COLMAP.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{vista0.jpg}
+\caption{Torito de cerámica desde una cámara del recorrido: foto, nube densa (398\,330 puntos), malla sombreada y malla con color por vértice (155\,378 triángulos).}
+\label{fig:resultado}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\textwidth]{vistas.jpg}
+\caption{El mismo modelo visto desde tres cámaras distintas del recorrido.}
+\label{fig:vistas}
+\end{figure}
+
+\paragraph{Efecto de la resolución.} La resolución de la TSDF controla el detalle de la malla. Como la fusión y la extracción corren en la GPU, aumentarla cuesta poco tiempo (Tabla~\ref{tab:resoluciones}).
+
+\begin{table}[H]
+\centering
+\begin{tabular}{rrrr}
+\toprule
+Rejilla TSDF & Vértices & Triángulos & Tiempo (GPU) \\
+\midrule
+$128^3$ & 18\,788 & 34\,958 & 0,05 s \\
+$192^3$ & 44\,098 & 82\,910 & 0,10 s \\
+$\mathbf{256^3}$ (por defecto) & \textbf{82\,290} & \textbf{155\,378} & \textbf{0,18 s} \\
+$320^3$ & 132\,456 & 252\,310 & 0,31 s \\
+\bottomrule
+\end{tabular}
+\caption{Malla del torito según la resolución de la TSDF (fusión, extracción y limpieza).}
+\label{tab:resoluciones}
+\end{table}
+
+\subsection{Imágenes del sistema}
+
+El sistema ofrece tres interfaces:
+\begin{itemize}
+  \item \textbf{Aplicación web} (React y Three.js). Tiene tres pantallas:
+  \begin{itemize}
+    \item captura: grabar o importar el video, con subida reanudable;
+    \item revisión: máscaras en verde editables con pincel y caja del objeto (Figura~\ref{fig:mascaras});
+    \item visor: muestra la nube dispersa, luego la nube densa y al final la malla, a medida que se calculan. Permite alternar entre malla y nube, ver los triángulos, cambiar el tamaño de punto, descargar los cuatro archivos y abrir un \texttt{.glb} local.
+  \end{itemize}
+  Durante el cálculo, el servidor envía la etapa y el porcentaje por eventos SSE.
+  \item \textbf{Terminal.} El script \texttt{scripts/procesar.sh} sube el video al servidor, sigue el progreso, acepta la revisión automática y descarga \texttt{malla.ply}, \texttt{malla.glb}, \texttt{nube.ply} y \texttt{nube.glb}.
+  \item \textbf{Visor OpenGL de escritorio} (\texttt{visor/visor.cpp}). Abre los PLY del pipeline con su color, y también archivos OBJ (Figura~\ref{fig:visor}). Dibuja con arreglos de vértices (\texttt{glDrawElements}), así que maneja sin problemas cientos de miles de puntos. Sus controles son:
+  \begin{itemize}
+    \item ratón o flechas para rotar, y rueda para el zoom;
+    \item \texttt{P}, \texttt{W} y \texttt{F} para ver puntos, alambre o sólido;
+    \item \texttt{C} para alternar entre color y gris.
+  \end{itemize}
+\end{itemize}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{visor.jpg}
+\caption{Visor OpenGL de escritorio: malla sólida con iluminación, malla en alambre (acercada) y nube densa.}
+\label{fig:visor}
+\end{figure}
+
+\subsection{Calidad de la reconstrucción}
+
+\begin{itemize}
+  \item \textbf{Forma general}: correcta. El cuerpo, las patas, los cuernos y la cabeza coinciden con la foto desde todas las cámaras (Figuras~\ref{fig:resultado} y~\ref{fig:vistas}).
+  \item \textbf{Color}: el color por vértice conserva los motivos florales verdes, el dorado de los cuernos y los detalles de la cara. La nube densa conserva más detalle de color que la malla, porque tiene casi 5 veces más puntos que la malla vértices.
+  \item \textbf{Coherencia entre nube y malla}: se obtuvieron con filtros distintos a partir de los mismos mapas. La distancia mediana de los puntos de la nube a la malla es de 0,81 vóxeles de la TSDF, y el percentil 90 es de 2,2 vóxeles.
+  \item \textbf{Detalle fino}: el relieve pequeño (ojos, bordes de la pintura) se suaviza, porque cada vóxel de la TSDF mide 1/255 del lado de la caja y la ventana de correlación cubre $13\times13$~px.
+\end{itemize}
+
+\subsection{Ruido y zonas no reconstruidas}
+\label{sec:ruido}
+
+\begin{itemize}
+  \item \textbf{Fragmentos de la mesa.} Las láminas planas bajo el torito y a su lado, con las letras del paquete de papel, son la superficie de apoyo. Aparecen porque algunas máscaras automáticas incluyeron la mesa y la sombra (Figura~\ref{fig:mascaras}, centro), y la mesa tiene buena textura, así que el estéreo la reconstruye bien. Se eliminan corrigiendo las máscaras en la pantalla de revisión.
+  \item \textbf{Superficies brillantes.} La cerámica esmaltada tiene reflejos que cambian con el punto de vista. Ahí la ZNCC falla, y el filtro de consistencia deja huecos pequeños que la TSDF solo cubre en parte.
+  \item \textbf{Zonas poco vistas}: las patas interiores y la parte de debajo del cuello se ven en pocas vistas. Con menos de 2 vistas, Surface Nets no genera superficie, y quedan huecos.
+  \item \textbf{Base del objeto}: no se reconstruye, porque al estar apoyada nunca es visible.
+  \item \textbf{Escala}: es relativa. Sin un objeto de medida conocida en la escena no hay unidades métricas.
+  \item \textbf{Variación entre ejecuciones.} La reconstrucción de COLMAP con varios hilos no es determinista, y la caja estimada cambia ligeramente. En tres ejecuciones con el mismo video, el radio de la caja varió entre 1,85 y 2,12, la nube entre 328\,015 y 398\,330 puntos, y la malla entre 138\,546 y 155\,378 triángulos. La fase densa, en cambio, es determinista: repetida sobre la misma calibración, produce exactamente la misma malla.
+\end{itemize}
+
+\subsection{Tiempo de procesamiento}
+
+\begin{table}[H]
+\centering
+\begin{tabular}{lr}
+\toprule
+Etapa & Tiempo \\
+\midrule
+Extracción y selección de fotogramas (FFmpeg) & 5,7 s \\
+Calibración (COLMAP, CPU) & 46,0 s \\
+Segmentación (GrabCut) & 16,2 s \\
+Nube densa: carga, mapas, filtro y fusión (GPU) & 7,5 s \\
+Malla: filtro, TSDF, Surface Nets y limpieza (GPU) & 0,3 s \\
+Escritura de PLY y GLB & $<$ 0,1 s \\
+\midrule
+\textbf{Total sin la revisión manual} & \textbf{$\approx$ 77 s} \\
+\midrule
+RAM máxima del proceso / VRAM máxima & 0,8 GB / 0,4 GB \\
+\bottomrule
+\end{tabular}
+\caption{Tiempos medidos para el torito (47 vistas, RTX 4060).}
+\label{tab:tiempos}
+\end{table}
+
+La calibración con COLMAP es ahora la etapa más lenta: el 60\,\% del total. La Tabla~\ref{tab:cpu-gpu} compara la fase densa en la GPU y en la CPU (12 hilos con OpenMP), con los mismos datos y parámetros.
+
+\begin{table}[H]
+\centering
+\begin{tabular}{lrrr}
+\toprule
+Paso & CPU (OpenMP) & GPU (CUDA) & Aceleración \\
+\midrule
+Mapas de profundidad (47 vistas) & 371,2 s & 5,45 s & 68$\times$ \\
+Filtro de consistencia (nube) & 0,14 s & 0,06 s & 2$\times$ \\
+Retroproyección, vóxeles y atípicos & 1,46 s & 1,19 s & 1,2$\times$ \\
+Filtro de consistencia (malla) & 0,13 s & 0,06 s & 2$\times$ \\
+TSDF, Surface Nets y limpieza & 2,13 s & 0,18 s & 12$\times$ \\
+\midrule
+\textbf{Total de la fase densa} & \textbf{375,1 s} & \textbf{6,9 s} & \textbf{54$\times$} \\
+\bottomrule
+\end{tabular}
+\caption{Fase densa del torito en CPU (Ryzen 5 5600G) y GPU (RTX 4060).}
+\label{tab:cpu-gpu}
+\end{table}
+
+El barrido de planos concentra casi todo el cálculo: para cada uno de los 16,8 millones de píxeles se evalúan 130 hipótesis (128 planos más 2 del refinamiento), con 49 muestras bilineales en cada una de 4 vistas. En la retroproyección, la mayor parte del tiempo es la búsqueda de vecinos para eliminar atípicos, que se hace en la CPU (SciPy), por eso apenas se acelera.
+
+Ambas versiones producen prácticamente lo mismo. Por redondeos distintos en coma flotante entre la CPU y la GPU, solo 44 de los 2,87 millones de píxeles válidos cambian de válido a inválido o al revés. La CPU obtiene 398\,364 puntos y 155\,362 triángulos, frente a 398\,330 y 155\,378 en la GPU.
+
+\subsection{Precisión y error}
+
+No se midió el objeto físico con un instrumento de referencia, así que no se reporta un error métrico absoluto. Las medidas disponibles son geométricas:
+
+\begin{table}[H]
+\centering
+\begin{tabular}{lr}
+\toprule
+Medida & Valor \\
+\midrule
+Vistas registradas / seleccionadas & 47 / 47 (100\,\%) \\
+Error medio de reproyección (COLMAP) & 0,56 px \\
+Puntos de la nube dispersa (en $\geq 3$ vistas) & 7\,275 \\
+Umbral de reproyección del filtro de la nube & 1 px y 1\,\% de profundidad \\
+Píxeles con profundidad confirmada por $\geq 2$ vistas & 48,4\,\% de la máscara \\
+Distancia nube--malla (mediana / percentil 90) & 0,81 / 2,2 vóxeles \\
+\bottomrule
+\end{tabular}
+\caption{Medidas de precisión del torito.}
+\end{table}
+
+Como la escena real no tiene una forma de referencia, la exactitud de los algoritmos se verificó con \textbf{escenas sintéticas} en las pruebas automáticas:
+\begin{itemize}
+  \item Una esfera con TSDF analítica. Las pruebas exigen que todos los vértices de Surface Nets queden a menos de medio vóxel de la superficie real, que la malla sea cerrada y esté bien orientada, y que el volumen encerrado difiera menos del 3\,\% del exacto.
+  \item Una esfera texturizada vista por 24 cámaras sintéticas, procesada con las mismas funciones que el pipeline (estéreo, filtros, TSDF y malla).
+  \item La comparación de las versiones CPU y CUDA en cada kernel.
+\end{itemize}
+
+\subsection{Conclusiones}
+
+\begin{itemize}
+  \item El sistema convierte un video de teléfono de 24~s en una nube de puntos densa y una malla con color en unos 77~s, de los cuales menos de 8~s corresponden a la reconstrucción densa en la GPU.
+  \item El paso a CUDA hace práctico el estéreo multivista: los mapas de profundidad se calculan 68 veces más rápido que en la CPU con 12 hilos. Compartir la matemática entre CPU y GPU permitió verificar los kernels con pruebas automáticas.
+  \item Usar dos filtros de consistencia, estricto para la nube y amplio para la malla, aprovecha que la fusión TSDF promedia el ruido: la malla sale más completa sin degradar la nube.
+  \item La principal fuente de error es la segmentación automática, que incluye partes de la mesa. Mejorarla, por ejemplo con un modelo como SAM, y añadir una referencia de escala son los siguientes pasos. Para superficies brillantes, un método que modele los reflejos, como ProbeSDF, da mejores resultados a cambio de más tiempo de cálculo.
+\end{itemize}
+
+% ───────────────────────────────────────────────────────────
+\begin{thebibliography}{99}
+
+\bibitem{colmap-sfm}
+J.~L.~Schönberger y J.-M.~Frahm, ``Structure-from-Motion Revisited,'' en \emph{Proc. CVPR}, 2016. COLMAP: \url{https://colmap.github.io}.
+
+\bibitem{collins}
+R.~T.~Collins, ``A Space-Sweep Approach to True Multi-Image Matching,'' en \emph{Proc. CVPR}, 1996.
+
+\bibitem{mvs-tutorial}
+Y.~Furukawa y C.~Hernández, ``Multi-View Stereo: A Tutorial,'' \emph{Foundations and Trends in Computer Graphics and Vision}, vol.~9, no.~1--2, 2015.
+
+\bibitem{curless}
+B.~Curless y M.~Levoy, ``A Volumetric Method for Building Complex Models from Range Images,'' en \emph{Proc. SIGGRAPH}, 1996.
+
+\bibitem{surfacenets}
+S.~F.~F.~Gibson, ``Constrained Elastic Surface Nets: Generating Smooth Surfaces from Binary Segmented Data,'' en \emph{Proc. MICCAI}, 1998.
+
+\bibitem{marchingcubes}
+W.~E.~Lorensen y H.~E.~Cline, ``Marching Cubes: A High Resolution 3D Surface Construction Algorithm,'' \emph{ACM SIGGRAPH Computer Graphics}, vol.~21, no.~4, 1987.
+
+\bibitem{grabcut}
+C.~Rother, V.~Kolmogorov y A.~Blake, ``GrabCut: Interactive Foreground Extraction using Iterated Graph Cuts,'' \emph{ACM Transactions on Graphics}, vol.~23, no.~3, 2004.
+
+\bibitem{farneback}
+G.~Farnebäck, ``Two-Frame Motion Estimation Based on Polynomial Expansion,'' en \emph{Scandinavian Conference on Image Analysis}, 2003.
+
+\bibitem{opencv}
+G.~Bradski, ``The OpenCV Library,'' \emph{Dr. Dobb's Journal of Software Tools}, 2000. \url{https://opencv.org}.
+
+\bibitem{ffmpeg}
+FFmpeg Developers, \emph{FFmpeg}. \url{https://ffmpeg.org}.
+
+\bibitem{threejs}
+Three.js Authors, \emph{Three.js -- JavaScript 3D Library}. \url{https://threejs.org}.
+
+\bibitem{repo}
+Repositorio del proyecto: \url{https://github.com/lawryuke/scaner3d}.
+
+\end{thebibliography}
+
+\end{document}

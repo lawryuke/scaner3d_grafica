@@ -13,7 +13,7 @@ Un solo puerto (8080 por defecto) recibe el video, informa del avance con Server
 | Método y ruta | Datos y resultado |
 |---|---|
 | `GET /health` | `{"service", "status", "cuda"}` |
-| `POST /jobs` | JSON `{"size": bytes, "digest": sha256-hex}`. Devuelve 201 con el estado (`id`, `offset`) y la cookie. Máximo 512 MiB. |
+| `POST /jobs` | JSON `{"size": bytes, "digest": sha256-hex}`. Devuelve 201 con el estado (`id`, `offset`) y la cookie. Sin límite de tamaño; responde 507 si no cabe en el disco. |
 | `PATCH /jobs/{id}/video` | Fragmento binario de hasta 4 MiB con la cabecera `Upload-Offset`. Devuelve `{"offset"}`. Ante 409, consulta el trabajo y reanuda desde `offset`. |
 | `POST /jobs/{id}/submit` | Con el archivo completo, encola la preparación (`mode: "preparar"`). |
 | `GET /jobs` · `GET /jobs/{id}` | Historial del propietario o estado de un trabajo. |

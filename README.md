@@ -125,6 +125,22 @@ La arquitectura CUDA se detecta sola (`native`). Para compilar para otra GPU: `-
 
 Para usar el celular en la misma red Wi-Fi, inicia el cliente con `NUBE_CLIENTE_HOST=0.0.0.0 ./scripts/iniciar-cliente.sh` y abre `http://<IP-del-PC>:5173` en el teléfono. La API puede seguir escuchando solo en `127.0.0.1`, porque el cliente le reenvía las peticiones. Si la API corre en otro equipo: `NUBE_API_URL=http://<ip>:8080 ./scripts/iniciar-cliente.sh`.
 
+#### PC con GPU y laptop por Tailscale (celular en la red de la laptop)
+
+No hay límite de duración, tamaño ni resolución, y el video puede grabarse vertical u horizontal (incluso girando el teléfono a mitad de la toma). En videos largos se decodifican menos fotogramas por segundo, hasta un máximo de 600 (`candidatos_max` en `config.py`). El único tope es el espacio libre en el disco del servidor.
+
+```bash
+# En el PC con GPU: la API escucha solo en su IP de Tailscale (tailscale ip -4)
+NUBE_HOST=<IP-TAILSCALE-PC> ./scripts/iniciar-servidor.sh
+# En la laptop (solo necesita Node): compila el cliente y lo abre a su red local
+npm --prefix cliente ci && npm --prefix cliente run build
+NUBE_API_URL=http://<IP-TAILSCALE-PC>:8080 NUBE_CLIENTE_HOST=0.0.0.0 ./scripts/iniciar-cliente.sh
+```
+
+El celular, conectado a la misma Wi-Fi que la laptop, abre `http://<IP-de-la-laptop>:5173` (`hostname -I` o `ip -4 addr` en la laptop). La laptop reenvía la subida y el avance a la API del PC por Tailscale. No expongas la API a Internet: no tiene autenticación.
+
+Por HTTP, **Grabar con la cámara** abre la cámara nativa del teléfono, que guarda la rotación en el archivo.
+
 ### Con el servidor desde la terminal
 
 ```bash

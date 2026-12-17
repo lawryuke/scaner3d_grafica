@@ -48,7 +48,7 @@ async function api(url, options = {}) {
 }
 const fmt = (n) => (n / 1048576).toFixed(1) + " MiB";
 // Graba con la cámara del dispositivo (MediaRecorder) o, si la página no es
-// segura (HTTP), abre la cámara nativa del teléfono. Corta a los 150 s.
+// segura (HTTP), abre la cámara nativa del teléfono. Sin límite de duración.
 function Recorder({ setFile, report }) {
   const nativeCapture = useRef(null);
   const video = useRef(),
@@ -133,10 +133,6 @@ function Recorder({ setFile, report }) {
       if (mounted.current) setOpening(false);
     }
   }
-  useEffect(() => {
-    if (seconds >= 150 && rec.current?.state === "recording")
-      rec.current.stop();
-  }, [seconds]);
   return (
     <>
       <input
@@ -276,10 +272,6 @@ function App() {
   async function selectFile(f) {
     if (!f) return;
     setErr("");
-    if (f.size > 512 * 1048576) {
-      report(Error("El límite por video es 512 MiB."));
-      return;
-    }
     setFile(f);
   }
   function choose(j) {
@@ -533,7 +525,7 @@ function App() {
                 </div>
                 <div>
                   <h3>Archivo</h3>
-                  <p>1080p a 30 fps. Hasta 150 s y 512 MiB.</p>
+                  <p>Cualquier duración, tamaño u orientación (vertical u horizontal).</p>
                 </div>
               </div>
             </>

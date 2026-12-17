@@ -1,0 +1,101 @@
+{
+  "vistas": 47,
+  "imagen": [
+    717,
+    1280
+  ],
+  "calibracion": {
+    "registered": 47,
+    "selected": 47,
+    "matching": "sequential",
+    "reprojection_px": 0.5618711868299717
+  },
+  "radio_caja": 1.8507190926692654,
+  "focal_px": [
+    1088.9,
+    1089.4
+  ],
+  "mascara_media": 20.9,
+  "dispersa": {
+    "puntos": 7275,
+    "en_caja": 6559
+  },
+  "mapa": [
+    448,
+    800
+  ],
+  "tiempos_cuda": {
+    "mapas": 5.47,
+    "filtro_nube": 0.06,
+    "nube": 1.2,
+    "filtro_malla": 0.06,
+    "malla": 0.18
+  },
+  "pixeles": {
+    "mascara": 3527216,
+    "crudos": 2868439,
+    "estrictos": 1708809,
+    "amplios": 2254582
+  },
+  "nube": 398330,
+  "malla": {
+    "vertices": 82290,
+    "triangulos": 155378
+  },
+  "voxel_nube": 0.009639161940985757,
+  "voxel_malla": 0.01451544386407267,
+  "coincide_con_ejemplo": true,
+  "nube_a_malla": {
+    "mediana_voxeles": 0.81,
+    "p90_voxeles": 2.2
+  },
+  "rango_profundidad": [
+    1.274,
+    7.685
+  ],
+  "fuentes_ejemplo": 4,
+  "tsdf": {
+    "n": 256,
+    "observados": 39.8,
+    "memoria_mib": 176
+  },
+  "resoluciones": [
+    {
+      "n": 128,
+      "vertices": 18788,
+      "triangulos": 34958,
+      "segundos": 0.06
+    },
+    {
+      "n": 192,
+      "vertices": 44098,
+      "triangulos": 82910,
+      "segundos": 0.1
+    },
+    {
+      "n": 256,
+      "vertices": 82290,
+      "triangulos": 155378,
+      "segundos": 0.18
+    },
+    {
+      "n": 320,
+      "vertices": 132456,
+      "triangulos": 252310,
+      "segundos": 0.31
+    }
+  ],
+  "tiempos_cpu": {
+    "mapas": 371.18,
+    "filtro_nube": 0.14,
+    "nube": 1.46,
+    "filtro_malla": 0.13,
+    "malla": 2.13
+  },
+  "cpu_igual_cuda": {
+    "nube": 398364,
+    "triangulos": 155362,
+    "mapas_dif_max": 8.016170501708984,
+    "pixeles_distintos": 44
+  }
+}

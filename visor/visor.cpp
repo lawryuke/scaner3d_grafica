@@ -6,6 +6,7 @@
 //   ./visor ../ejemplo/torito/intentos/1/malla.ply
 //   ./visor ../ejemplo/torito/intentos/1/nube.ply
 //   ./visor modelo.ply --captura foto.ppm     (dibuja una vez, guarda la imagen y sale)
+//   ./visor modelo.ply --modo w --zoom 2      (modo inicial p/w/f y acercamiento)
 //
 // Controles:
 //   Ratón (arrastrar) / flechas   rotar
@@ -454,8 +455,13 @@ int main(int argc, char** argv) {
         return 1;
     }
     const string ruta = argv[1];
-    for (int i = 2; i + 1 < argc; ++i)
-        if (string(argv[i]) == "--captura") rutaCaptura = argv[i + 1];
+    char modoInicial = 0;
+    for (int i = 2; i + 1 < argc; ++i) {
+        const string opcion = argv[i];
+        if (opcion == "--captura") rutaCaptura = argv[i + 1];
+        else if (opcion == "--modo") modoInicial = argv[i + 1][0];
+        else if (opcion == "--zoom") zoom = float(atof(argv[i + 1]));
+    }
 
     try {
         const string ext = ruta.substr(ruta.find_last_of('.') + 1);
@@ -477,6 +483,9 @@ int main(int argc, char** argv) {
         }
     calcularNormales(modelo);
     centroYRadio(modelo, modelo.orientado, centro, radio);
+    if (modoInicial == 'p') modo = 0;
+    if (modoInicial == 'w') modo = 1;
+    if (modoInicial == 'f') modo = 2;
     if (modelo.indices.empty()) modo = 0;
 
     cout << ruta << endl
