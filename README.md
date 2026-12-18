@@ -138,7 +138,21 @@ Cada video queda en su propia carpeta, **`resultados/<nombre-del-video>/`**:
 | `proceso/` | Intermedios (video, fotogramas, COLMAP, máscaras) y `registro.log` |
 | `ERROR.txt` | Solo si el proceso falló: el motivo |
 
-En OBJ y XYZ las coordenadas ya vienen centradas en el objeto y con la vertical en +Y. Para verlos:
+En OBJ y XYZ las coordenadas ya vienen centradas en el objeto y con la vertical en +Y.
+
+#### Ver los resultados desde otro equipo por Tailscale
+
+El receptor también entrega los archivos terminados. En el otro equipo (por ejemplo la laptop), con este repositorio clonado y el visor compilado (`make -C visor`):
+
+```bash
+./scripts/ver.sh <IP-TAILSCALE-PC>                 # lista los videos procesados en el PC
+./scripts/ver.sh <IP-TAILSCALE-PC> torito          # descarga malla.obj y la abre en el visor
+./scripts/ver.sh <IP-TAILSCALE-PC> torito nube     # descarga nube.xyz y la abre
+```
+
+La IP de Tailscale del PC se ve con `tailscale ip -4` (empieza por `100.`), y el receptor la imprime al arrancar. Los archivos quedan en `descargas/<nombre>/` de la laptop. Para que el receptor escuche solo en Tailscale y no en la Wi-Fi: `NUBE_RECEPTOR_HOST=$(tailscale ip -4) ./scripts/iniciar-receptor.sh`. En ese caso, el celular también debe usar Tailscale.
+
+En el mismo PC se abren directamente:
 
 ```bash
 ./visor/visor resultados/torito/malla.obj    # malla con color (F sólido, W alambre, P puntos)

@@ -38,3 +38,16 @@ def test_nombre_libre(tmp_path):
     assert nombre_libre(tmp_path, "../../etc/passwd").name == "passwd.mp4"
     (tmp_path / "toro.mov").touch()
     assert nombre_libre(tmp_path, "toro.MOV").name == "toro-2.mov"
+
+
+def test_resultados_para_otro_equipo(tmp_path):
+    resultados = tmp_path / "resultados"
+    (resultados / "toro").mkdir(parents=True)
+    (resultados / "toro" / "malla.obj").write_text("v 0 0 0\n")
+    (resultados / "toro" / "secreto.txt").write_text("no")
+    cliente = crear_app(tmp_path / "recibidos", resultados).test_client()
+    assert cliente.get("/resultados").get_json() == {"resultados": [{"nombre": "toro", "archivos": ["malla.obj"]}]}
+    assert cliente.get("/resultados/toro/malla.obj").data == b"v 0 0 0\n"
+    assert cliente.get("/resultados/toro/secreto.txt").status_code == 404
+    assert cliente.get("/resultados/toro/nube.xyz").status_code == 404
+    assert cliente.get("/resultados/..%2Ftoro/malla.obj").status_code == 404
