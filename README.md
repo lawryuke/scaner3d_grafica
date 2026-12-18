@@ -6,6 +6,14 @@ Graba un video alrededor de un objeto (o súbelo desde el PC) y obtén una **nub
 - **C++ / CUDA**: el procesamiento pesado (estéreo multivista, filtrado, submuestreo, fusión TSDF y extracción de la malla) en `nucleo/`, con una versión CPU equivalente.
 - **Cliente web**: copiado de la parte *client* de ProbeSDF (`capture/web`) y adaptado a nubes de puntos y mallas (`cliente/`).
 
+## Demostración: panetón
+
+| Nube densa | Nube densa (vista superior) | Malla con color |
+|---|---|---|
+| ![Panetón: nube densa de frente](docs/img/paneton_nube.jpg) | ![Panetón: nube densa vista desde arriba](docs/img/paneton_nube_arriba.jpg) | ![Panetón: malla triangular con color](docs/img/paneton_malla.jpg) |
+
+*Resultados de `paneton.mp4` vistos en el visor 3D (`visor/`): la nube `nube.ply` de frente y desde arriba, y la malla `malla.ply`. Se distinguen la cúpula dorada y el papel del molde con su rombo y sus lunares. Los huecos de la malla quedan en el papel oscuro, donde hubo menos profundidad medida.*
+
 ## Ejemplo: torito de cerámica
 
 ![Torito: foto, nube densa, malla y malla con color desde la misma cámara](docs/img/torito.jpg)
