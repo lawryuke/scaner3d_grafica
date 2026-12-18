@@ -20,7 +20,13 @@ Graba un video alrededor de un objeto (o súbelo desde el PC) y obtén una **nub
 | Nube densa (CUDA) | 609 369 puntos | 10,4 s |
 | Malla (CUDA) | 202 243 vértices y 397 892 triángulos | 0,5 s |
 
-Memoria máxima del proceso: 823 MiB. Archivos generados: `nube.ply`, `nube.glb`, `nube.xyz`, `malla.ply`, `malla.glb` y `malla.obj`.
+Memoria máxima del proceso: 823 MiB. Los archivos están en el repositorio:
+
+| | Nube de puntos | Malla |
+|---|---|---|
+| PLY (con color) | [`nube.ply`](resultados/paneton/nube.ply) | [`malla.ply`](resultados/paneton/malla.ply) |
+| GLB (navegador) | [`nube.glb`](resultados/paneton/nube.glb) | [`malla.glb`](resultados/paneton/malla.glb) |
+| Texto | [`nube.xyz`](resultados/paneton/nube.xyz) | [`malla.obj`](resultados/paneton/malla.obj) |
 
 Para repetirlo con tu propio video:
 
