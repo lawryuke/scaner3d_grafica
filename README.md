@@ -1,6 +1,6 @@
 # Nube de puntos y malla a partir de video
 
-Graba un video alrededor de un objeto (o súbelo desde el PC) y obtén una **nube de puntos densa** y una **malla triangular**, ambas con color, que puedes girar en el navegador y descargar en PLY o GLB.
+Graba un video alrededor de un objeto (o súbelo desde el PC) y obtén una **nube de puntos densa** y una **malla triangular**, ambas con color, que puedes girar en el navegador y descargar en PLY o GLB. Cada resultado se guarda también como **`malla.obj`** (vértices + triángulos) y **`nube.xyz`** (solo puntos, sin conectividad).
 
 - **Python**: extracción de fotogramas, calibración de cámaras (COLMAP), máscaras, orquestación y API HTTP.
 - **C++ / CUDA**: el procesamiento pesado (estéreo multivista, filtrado, submuestreo, fusión TSDF y extracción de la malla) en `nucleo/`, con una versión CPU equivalente.
@@ -69,6 +69,8 @@ nube_puntos/
 │   └── src/enlaces.cpp              módulo de Python nube._nucleo
 ├── src/nube/                        Python
 │   ├── pipeline.py                  orquesta las etapas (CLI)
+│   ├── receptor.py, receptor.html   servidor que solo recibe videos del celular
+│   ├── ejecutor.py                  procesa los videos recibidos e imprime cada paso
 │   ├── nucleo.py                    elige CUDA o CPU
 │   ├── densificacion.py             mapas de profundidad, filtrado y nube
 │   ├── mallado.py                   malla: TSDF, limpieza y normales
@@ -110,7 +112,42 @@ La arquitectura CUDA se detecta sola (`native`). Para compilar para otra GPU: `-
 
 ## Uso
 
-### Con el navegador
+### Celular → PC: receptor y ejecutor (lo más simple)
+
+El celular solo envía el video y todo el procesamiento ocurre en el PC, con el avance a la vista en su terminal. Son dos programas:
+
+```bash
+./scripts/iniciar-receptor.sh    # terminal 1: servidor que recibe videos (puerto 8090) y los guarda en recibidos/
+./scripts/iniciar-ejecutor.sh    # terminal 2: procesa cada video de recibidos/ e imprime cada paso
+```
+
+1. El receptor imprime la dirección que debes abrir en el celular, por ejemplo `http://192.168.1.20:8090`. El celular debe estar en la misma Wi-Fi que el PC, o en la misma red de Tailscale.
+2. En el celular, pulsa **Grabar video** o **Elegir video de la galería**. El video se envía en fragmentos y, si se corta la red, la subida continúa sola desde donde quedó.
+3. En la terminal del ejecutor verás cada etapa (fotogramas, cámaras, máscaras, nube, malla) y al final la carpeta con los archivos y el comando para verlos.
+
+Las máscaras automáticas se aceptan sin revisión. El ejecutor también procesa videos sueltos sin el receptor: `./scripts/iniciar-ejecutor.sh mi_video.mp4`. Añade `--ligero` para una resolución menor, más rápida en un PC sin GPU.
+
+Cada video queda en su propia carpeta, **`resultados/<nombre-del-video>/`**:
+
+| Archivo | Contenido |
+|---|---|
+| `malla.obj` | Malla: vértices (`v x y z r g b`) + triángulos (`f i j k`), en texto |
+| `nube.xyz` | Nube densa: una línea `x y z` por punto, sin conectividad |
+| `malla.ply`, `malla.glb` | La misma malla, en binario |
+| `nube.ply`, `nube.glb` | La misma nube con color, en binario |
+| `proceso/` | Intermedios (video, fotogramas, COLMAP, máscaras) y `registro.log` |
+| `ERROR.txt` | Solo si el proceso falló: el motivo |
+
+En OBJ y XYZ las coordenadas ya vienen centradas en el objeto y con la vertical en +Y. Para verlos:
+
+```bash
+./visor/visor resultados/torito/malla.obj    # malla con color (F sólido, W alambre, P puntos)
+./visor/visor resultados/torito/nube.xyz     # nube de puntos
+```
+
+También los abren MeshLab, Blender (*Archivo → Importar → Wavefront (.obj)*) y CloudCompare.
+
+### Con el navegador (cliente React, con revisión de máscaras)
 
 ```bash
 ./scripts/iniciar-servidor.sh    # terminal 1: API en http://127.0.0.1:8080
@@ -152,12 +189,13 @@ Por HTTP, **Grabar con la cámara** abre la cámara nativa del teléfono, que gu
 
 ### Visor OpenGL de escritorio
 
-`visor/visor.cpp` (C++ con GLUT) abre las mallas y nubes PLY del pipeline con su color, y también archivos OBJ:
+`visor/visor.cpp` (C++ con GLUT) abre las mallas y nubes PLY del pipeline con su color, archivos OBJ (con color por vértice si lo traen) y nubes XYZ:
 
 ```bash
 make -C visor                                   # requiere freeglut3-dev
+./visor/visor resultados/torito/malla.obj
+./visor/visor resultados/torito/nube.xyz
 ./visor/visor ejemplo/torito/intentos/1/malla.ply
-./visor/visor resultados/torito/nube.ply
 ```
 
 | Tecla | Acción |
@@ -176,7 +214,7 @@ El pipeline anota en la cabecera del PLY la orientación del objeto (comentario 
 ```bash
 mkdir -p trabajo && cp mi_video.mp4 trabajo/video
 .venv/bin/python -m nube.pipeline trabajo preparar   # vistas, cámaras y máscaras
-.venv/bin/python -m nube.pipeline trabajo nube       # trabajo/intentos/1/{nube,malla}.{ply,glb}
+.venv/bin/python -m nube.pipeline trabajo nube       # trabajo/intentos/1/: nube.{ply,glb,xyz}, malla.{ply,glb,obj}
 ```
 
 ### Desde Python

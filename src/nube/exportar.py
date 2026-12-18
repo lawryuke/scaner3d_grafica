@@ -1,10 +1,12 @@
-"""Escritura de nubes de puntos y mallas en PLY y GLB.
+"""Escritura de nubes de puntos y mallas en PLY, GLB, OBJ y XYZ.
 
 * PLY binario: formato estándar para MeshLab, CloudCompare, Blender, Open3D, etc.
 * GLB (glTF 2.0 binario) con primitiva de puntos o de triángulos: lo abre el
   visor web (Three.js), Blender y cualquier visor glTF.
+* OBJ (texto): vértices y conectividad de la malla (triángulos).
+* XYZ (texto): solo los puntos, sin conectividad.
 
-Ambos se escriben sin dependencias externas.
+Todos se escriben sin dependencias externas.
 """
 
 from __future__ import annotations
@@ -83,6 +85,50 @@ def leer_ply(ruta: Path) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     vertices = np.frombuffer(datos, _VERTICE, count=nv, offset=fin)
     caras = np.frombuffer(datos, _CARA, count=nf, offset=fin + nv * _VERTICE.itemsize)
     return vertices["p"].copy(), vertices["c"].copy(), caras["i"].astype(np.int32)
+
+
+def _aplicar(xyz: np.ndarray, transformacion: np.ndarray | None) -> np.ndarray:
+    """Coordenadas transformadas por una matriz 4x4 (o sin cambios si no hay)."""
+    if transformacion is None:
+        return xyz
+    T = np.asarray(transformacion, np.float64)
+    return (xyz @ T[:3, :3].T + T[:3, 3]).astype(np.float32)
+
+
+def _lineas(formato: str, valores: np.ndarray) -> str:
+    """Formatea cada fila de ``valores`` con ``formato`` (mucho más rápido que savetxt)."""
+    if len(valores) == 0:
+        return ""
+    return (formato * len(valores)) % tuple(valores.reshape(-1).tolist())
+
+
+def guardar_xyz(ruta: Path, xyz: np.ndarray, transformacion: np.ndarray | None = None) -> None:
+    """Guarda solo los puntos, sin conectividad: una línea ``x y z`` por punto.
+
+    ``transformacion`` (4x4) se aplica a las coordenadas, porque el formato XYZ no
+    tiene dónde anotarla: así el objeto queda centrado y con la vertical en +Y.
+    """
+    xyz = _aplicar(np.ascontiguousarray(xyz, np.float32).reshape(-1, 3), transformacion)
+    _escribir_atomico(ruta, _lineas("%.6f %.6f %.6f\n", xyz).encode())
+
+
+def guardar_obj(ruta: Path, xyz: np.ndarray, rgb: np.ndarray, caras: np.ndarray,
+                transformacion: np.ndarray | None = None) -> None:
+    """Guarda una malla como OBJ de texto: vértices (``v``) y triángulos (``f``).
+
+    Cada vértice lleva su color como ``v x y z r g b`` (r, g, b entre 0 y 1),
+    extensión que leen MeshLab, Blender, CloudCompare y visor/visor.cpp; los
+    programas que no la conocen ignoran los tres últimos números. Los índices de
+    ``f`` empiezan en 1. ``transformacion`` se aplica como en ``guardar_xyz``.
+    """
+    xyz, rgb = _validar(xyz, rgb)
+    xyz = _aplicar(xyz, transformacion)
+    caras = np.asarray(caras, np.int64).reshape(-1, 3)
+    vertices = np.concatenate([xyz.astype(np.float64), rgb / 255.0], axis=1)
+    texto = (f"# nube_puntos: {len(xyz)} vértices, {len(caras)} triángulos\n"
+             + _lineas("v %.6f %.6f %.6f %.4f %.4f %.4f\n", vertices)
+             + _lineas("f %d %d %d\n", caras + 1))
+    _escribir_atomico(ruta, texto.encode())
 
 
 def _relleno(datos: bytes, byte: bytes) -> bytes:

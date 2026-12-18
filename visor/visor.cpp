@@ -1,8 +1,11 @@
 // visor.cpp
 // Visor OpenGL (GLUT) para los resultados del escáner: mallas y nubes de puntos
-// con color en formato PLY (binario o ASCII), y también archivos OBJ.
+// con color en formato PLY (binario o ASCII), OBJ (con color por vértice
+// opcional: "v x y z r g b") y XYZ (solo puntos, una línea "x y z" por punto).
 //
 // Uso:
+//   ./visor ../resultados/torito/malla.obj
+//   ./visor ../resultados/torito/nube.xyz
 //   ./visor ../ejemplo/torito/intentos/1/malla.ply
 //   ./visor ../ejemplo/torito/intentos/1/nube.ply
 //   ./visor modelo.ply --captura foto.ppm     (dibuja una vez, guarda la imagen y sale)
@@ -190,7 +193,7 @@ void cargarPLY(const string& ruta, Modelo& m) {
 }
 
 // ============================================================
-// Lectura de OBJ (solo vértices y caras)
+// Lectura de OBJ (vértices, color por vértice opcional y caras)
 // ============================================================
 
 void cargarOBJ(const string& ruta, Modelo& m) {
@@ -202,9 +205,12 @@ void cargarOBJ(const string& ruta, Modelo& m) {
         string clave;
         ss >> clave;
         if (clave == "v") {
-            float x, y, z;
+            float x, y, z, r, g, b;
             ss >> x >> y >> z;
             m.vertices.insert(m.vertices.end(), {x, y, z});
+            if (ss >> r >> g >> b)  // extensión "v x y z r g b" con colores entre 0 y 1
+                for (float c : {r, g, b})
+                    m.colores.push_back((unsigned char)(clamp(c, 0.0f, 1.0f) * 255.0f + 0.5f));
         } else if (clave == "f") {
             vector<unsigned> cara;
             string v;
@@ -212,6 +218,21 @@ void cargarOBJ(const string& ruta, Modelo& m) {
             for (size_t k = 2; k < cara.size(); ++k)
                 m.indices.insert(m.indices.end(), {cara[0], cara[k - 1], cara[k]});
         }
+    }
+}
+
+// ============================================================
+// Lectura de XYZ (solo puntos, sin conectividad)
+// ============================================================
+
+void cargarXYZ(const string& ruta, Modelo& m) {
+    ifstream archivo(ruta);
+    if (!archivo) throw runtime_error("No se pudo abrir " + ruta);
+    string linea;
+    while (getline(archivo, linea)) {
+        istringstream ss(linea);
+        float x, y, z;
+        if (ss >> x >> y >> z) m.vertices.insert(m.vertices.end(), {x, y, z});  // otras líneas se ignoran
     }
 }
 
@@ -451,7 +472,7 @@ void configurarIluminacion() {
 int main(int argc, char** argv) {
     glutInit(&argc, argv);
     if (argc < 2) {
-        cerr << "Uso: " << argv[0] << " <modelo.ply|modelo.obj> [--captura imagen.ppm]" << endl;
+        cerr << "Uso: " << argv[0] << " <modelo.ply|modelo.obj|modelo.xyz> [--captura imagen.ppm]" << endl;
         return 1;
     }
     const string ruta = argv[1];
@@ -466,6 +487,7 @@ int main(int argc, char** argv) {
     try {
         const string ext = ruta.substr(ruta.find_last_of('.') + 1);
         if (ext == "obj" || ext == "OBJ") cargarOBJ(ruta, modelo);
+        else if (ext == "xyz" || ext == "XYZ") cargarXYZ(ruta, modelo);
         else cargarPLY(ruta, modelo);
     } catch (const exception& e) {
         cerr << "Error: " << e.what() << endl;

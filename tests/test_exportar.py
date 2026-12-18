@@ -6,7 +6,7 @@ import struct
 import numpy as np
 from escena_sintetica import camara_en
 
-from nube.exportar import guardar_glb, guardar_ply, leer_ply, orientacion_vertical
+from nube.exportar import guardar_glb, guardar_obj, guardar_ply, guardar_xyz, leer_ply, orientacion_vertical
 from nube.geometria import elegir_vecinas, rango_profundidad
 
 
@@ -70,3 +70,23 @@ def test_rango_y_vecinas():
     assert 0 < cercano < 2 < lejano
     vecinas = elegir_vecinas(cams, np.array([0, 0, 2.0]), 2)
     assert vecinas[0] == [1, 2]  # la cámara a x=5 forma un ángulo demasiado grande
+
+
+def test_xyz_solo_puntos_orientados(tmp_path):
+    xyz = np.array([[1, 2, 3], [4, 5, 6]], np.float32)
+    T = np.eye(4)
+    T[:3, 3] = [-1, -2, -3]
+    guardar_xyz(tmp_path / "n.xyz", xyz, T)
+    leido = np.loadtxt(tmp_path / "n.xyz")
+    assert leido.shape == (2, 3) and np.allclose(leido, xyz - [1, 2, 3])
+
+
+def test_obj_vertices_colores_y_caras(tmp_path):
+    xyz = np.eye(3, dtype=np.float32)
+    rgb = np.array([[255, 0, 0], [0, 255, 0], [0, 0, 255]], np.uint8)
+    guardar_obj(tmp_path / "m.obj", xyz, rgb, np.array([[0, 1, 2]]))
+    lineas = (tmp_path / "m.obj").read_text().splitlines()
+    vertices = np.array([l.split()[1:] for l in lineas if l.startswith("v ")], float)
+    caras = [l.split()[1:] for l in lineas if l.startswith("f ")]
+    assert np.allclose(vertices[:, :3], xyz) and np.allclose(vertices[:, 3:], rgb / 255)
+    assert caras == [["1", "2", "3"]]  # OBJ cuenta los vértices desde 1

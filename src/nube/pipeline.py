@@ -4,7 +4,8 @@ Se ejecuta en dos fases, porque entre ambas el usuario revisa las máscaras:
 
 * ``preparar``: extrae fotogramas, calibra con COLMAP y genera máscaras.
 * ``nube`` (o ``ligero``, a menor resolución): calcula la nube densa y la malla
-  y publica ``nube.ply``, ``nube.glb``, ``malla.ply`` y ``malla.glb``.
+  y publica ``nube.ply``, ``nube.glb``, ``nube.xyz``, ``malla.ply``, ``malla.glb``
+  y ``malla.obj``.
 
 Uso::
 
@@ -31,7 +32,7 @@ from nube.calibracion import calibrar, camaras_del_modelo, cargar_modelo, puntos
 from nube.config import Config
 from nube.densificacion import cargar_vistas, filtrar_mapas, mapas_profundidad, nube_desde_mapas
 from nube.eventos import ErrorCaptura, emitir
-from nube.exportar import guardar_glb, guardar_ply, orientacion_vertical
+from nube.exportar import guardar_glb, guardar_obj, guardar_ply, guardar_xyz, orientacion_vertical
 from nube.mallado import malla_desde_mapas
 from nube.mascaras import generar_mascaras
 from nube.trabajo import RutasTrabajo, guardar_json, leer_json
@@ -185,6 +186,7 @@ def reconstruir(rutas: RutasTrabajo, config: Config, intento: int) -> None:
         raise RuntimeError("La nube densa quedó casi vacía. Revisa las máscaras y la caja.")
     guardar_ply(salida / "nube.ply", xyz, rgb, transformacion=orientacion)
     guardar_glb(salida / "nube.glb", xyz, rgb, orientacion)
+    guardar_xyz(salida / "nube.xyz", xyz, orientacion)
     emitir("meshing", preview="nube.glb", points=len(xyz), progress=None, detail="Filtro amplio de los mapas")
 
     # Malla: los mismos mapas con un filtro más amplio -> fusión TSDF -> Surface Nets.
@@ -197,9 +199,10 @@ def reconstruir(rutas: RutasTrabajo, config: Config, intento: int) -> None:
     if len(malla.caras) == 0:
         raise RuntimeError("No se pudo formar la malla. Revisa las máscaras y la caja.")
 
-    emitir("publishing", detail="Guardando PLY y GLB")
+    emitir("publishing", detail="Guardando PLY, GLB y OBJ")
     guardar_ply(salida / "malla.ply", malla.vertices, malla.colores, malla.caras, orientacion)
     guardar_glb(salida / "malla.glb", malla.vertices, malla.colores, orientacion, malla.caras, malla.normales)
+    guardar_obj(salida / "malla.obj", malla.vertices, malla.colores, malla.caras, orientacion)
     pico = max(resource.getrusage(r).ru_maxrss for r in (resource.RUSAGE_SELF, resource.RUSAGE_CHILDREN))
     emitir("done", preview="malla.glb", points=len(xyz), triangles=len(malla.caras), progress=100, detail=None,
            denseSeconds=round(segundos_nube, 1), meshSeconds=round(segundos_malla, 1),

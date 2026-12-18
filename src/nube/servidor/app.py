@@ -47,7 +47,7 @@ from nube.trabajo import guardar_json, leer_json
 FRAGMENTO = 4 * 1024**2
 NOMBRE_VISTA = re.compile(r"[0-9]{6}\.png")
 ETAPAS_FINALES_SSE = {"done", "failed", "recapture", "review"}
-ARTEFACTOS_FINALES = {"nube.ply", "nube.glb", "malla.ply", "malla.glb"}
+ARTEFACTOS_FINALES = {"nube.ply", "nube.glb", "nube.xyz", "malla.ply", "malla.glb", "malla.obj"}
 
 
 def crear_app(almacen: Almacen, cola: Cola) -> Flask:
@@ -301,7 +301,7 @@ def crear_app(almacen: Almacen, cola: Cola) -> Flask:
         ruta = rutas.intento(int(intento)) / nombre
         if not ruta.is_file():
             abort(404)
-        return send_file(ruta, download_name=nombre, as_attachment=nombre.endswith(".ply"), conditional=True)
+        return send_file(ruta, download_name=nombre, as_attachment=nombre.endswith((".ply", ".obj", ".xyz")), conditional=True)
 
     @app.delete("/jobs/<id>")
     def eliminar(id):
