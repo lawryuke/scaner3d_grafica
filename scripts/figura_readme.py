@@ -7,7 +7,7 @@ baricéntricos y un z-buffer, y se iluminan con la normal de cada cara.
 
 Uso::
 
-    .venv/bin/python scripts/figura_readme.py ejemplo/torito docs/img/torito.jpg --vistas 0 20 35
+    .venv/bin/python scripts/figura_readme.py ejemplo/mi_objeto docs/img/mi_objeto.jpg --vistas 0 20 35
 """
 
 from __future__ import annotations

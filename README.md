@@ -12,23 +12,19 @@ Graba un video alrededor de un objeto (o súbelo desde el PC) y obtén una **nub
 |---|---|---|
 | ![Panetón: nube densa de frente](docs/img/paneton_nube.jpg) | ![Panetón: nube densa vista desde arriba](docs/img/paneton_nube_arriba.jpg) | ![Panetón: malla triangular con color](docs/img/paneton_malla.jpg) |
 
-*Resultados de `paneton.mp4` vistos en el visor 3D (`visor/`): la nube `nube.ply` de frente y desde arriba, y la malla `malla.ply`. Se distinguen la cúpula dorada y el papel del molde con su rombo y sus lunares. Los huecos de la malla quedan en el papel oscuro, donde hubo menos profundidad medida.*
-
-## Ejemplo: torito de cerámica
-
-![Torito: foto, nube densa, malla y malla con color desde la misma cámara](docs/img/torito.jpg)
-
-*Video de teléfono de 24 s a 1080p, sin revisar las máscaras. En cada fila: un fotograma y la nube y la malla vistas desde la misma cámara calibrada. Las letras sueltas alrededor del toro son el papel de la mesa, que la máscara automática no separó del objeto. Los huecos aparecen donde ninguna cámara midió profundidad, como las zonas blancas sin textura.*
+*Resultados de `paneton.mp4` (en `resultados/paneton/`) vistos en el visor 3D (`visor/`): la nube `nube.ply` de frente y desde arriba, y la malla `malla.ply`. Se distinguen la cúpula dorada y el papel del molde con su rombo y sus lunares. Los huecos de la malla quedan en el papel oscuro, donde hubo menos profundidad medida.*
 
 | Etapa | Resultado | Tiempo |
 |---|---|---|
-| Vistas | 47 fotogramas nítidos de 24 s de video | ~5 s |
-| Calibración (COLMAP) | 47 de 47 cámaras registradas, error de reproyección 0,56 px | ~45 s |
-| Máscaras (GrabCut) | 47 máscaras automáticas | ~15 s |
-| Nube densa (CUDA) | 398 330 puntos | 6,7 s |
-| Malla (CUDA) | 155 378 triángulos | 0,2 s |
+| Vistas | 40 fotogramas nítidos de 79 candidatos (20 s de video vertical, 720×1280) | |
+| Calibración (COLMAP) | 40 de 40 cámaras registradas, error de reproyección 0,52 px | |
+| Máscaras (GrabCut) | 40 máscaras automáticas, aceptadas sin revisar | |
+| Nube densa (CUDA) | 609 369 puntos | 10,4 s |
+| Malla (CUDA) | 202 243 vértices y 397 892 triángulos | 0,5 s |
 
-Medido con una RTX 4060. Para repetirlo con tu propio video:
+Memoria máxima del proceso: 823 MiB. Archivos generados: `nube.ply`, `nube.glb`, `nube.xyz`, `malla.ply`, `malla.glb` y `malla.obj`.
+
+Para repetirlo con tu propio video:
 
 ```bash
 mkdir -p ejemplo/mi_objeto && cp mi_video.mp4 ejemplo/mi_objeto/video
@@ -154,8 +150,8 @@ El receptor también entrega los archivos terminados. En el otro equipo (por eje
 
 ```bash
 ./scripts/ver.sh <IP-TAILSCALE-PC>                 # lista los videos procesados en el PC
-./scripts/ver.sh <IP-TAILSCALE-PC> torito          # descarga malla.obj y la abre en el visor
-./scripts/ver.sh <IP-TAILSCALE-PC> torito nube     # descarga nube.xyz y la abre
+./scripts/ver.sh <IP-TAILSCALE-PC> paneton         # descarga malla.obj y la abre en el visor
+./scripts/ver.sh <IP-TAILSCALE-PC> paneton nube    # descarga nube.xyz y la abre
 ```
 
 La IP de Tailscale del PC se ve con `tailscale ip -4` (empieza por `100.`), y el receptor la imprime al arrancar. Los archivos quedan en `descargas/<nombre>/` de la laptop. Para que el receptor escuche solo en Tailscale y no en la Wi-Fi: `NUBE_RECEPTOR_HOST=$(tailscale ip -4) ./scripts/iniciar-receptor.sh`. En ese caso, el celular también debe usar Tailscale.
@@ -163,8 +159,8 @@ La IP de Tailscale del PC se ve con `tailscale ip -4` (empieza por `100.`), y el
 En el mismo PC se abren directamente:
 
 ```bash
-./visor/visor resultados/torito/malla.obj    # malla con color (F sólido, W alambre, P puntos)
-./visor/visor resultados/torito/nube.xyz     # nube de puntos
+./visor/visor resultados/paneton/malla.obj    # malla con color (F sólido, W alambre, P puntos)
+./visor/visor resultados/paneton/nube.xyz     # nube de puntos
 ```
 
 También los abren MeshLab, Blender (*Archivo → Importar → Wavefront (.obj)*) y CloudCompare.
@@ -204,7 +200,7 @@ Por HTTP, **Grabar con la cámara** abre la cámara nativa del teléfono, que gu
 
 ```bash
 ./scripts/iniciar-servidor.sh                      # terminal 1
-./scripts/procesar.sh ejemplo/torito.mp4           # terminal 2 -> resultados/torito/
+./scripts/procesar.sh paneton.mp4                  # terminal 2 -> resultados/paneton/
 ```
 
 `procesar.sh` usa la API: sube el video, muestra el avance, acepta las máscaras automáticas y descarga `malla.glb`, `malla.ply`, `nube.glb` y `nube.ply`. Para verlos, abre el cliente web y pulsa **Abrir modelo 3D** con un `.glb`: el archivo se muestra en el navegador y no se sube al servidor.
@@ -215,9 +211,9 @@ Por HTTP, **Grabar con la cámara** abre la cámara nativa del teléfono, que gu
 
 ```bash
 make -C visor                                   # requiere freeglut3-dev
-./visor/visor resultados/torito/malla.obj
-./visor/visor resultados/torito/nube.xyz
-./visor/visor ejemplo/torito/intentos/1/malla.ply
+./visor/visor resultados/paneton/malla.obj
+./visor/visor resultados/paneton/nube.xyz
+./visor/visor resultados/paneton/malla.ply
 ```
 
 | Tecla | Acción |
